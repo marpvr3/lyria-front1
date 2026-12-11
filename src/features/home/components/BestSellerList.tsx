@@ -1,36 +1,26 @@
 import { ChevronRight } from "lucide-react";
 import type { Restaurant } from "../domain/home.types";
+import { restaurantImage } from "@/features/restaurants/restaurantImage";
 
-import restaurante1 from "@/assets/restaurante-3.jpg";
-import restaurante2 from "@/assets/restaurante-4.jpg";
-import restaurante3 from "@/assets/restaurante-5.jpg";
-import restaurante4 from "@/assets/restaurante-6.jpg";
 
 interface BestSellerListProps {
   restaurants: Restaurant[];
   onOpen: (id: string) => void;
   onRecommend: () => void;
-}
-
-function getBestSellerImage(index: number) {
-  if (index === 0) return restaurante1;
-  if (index === 1) return restaurante2;
-  if (index === 2) return restaurante3;
-  if (index === 3) return restaurante4;
-
-  return restaurante1;
+  title?: string;
 }
 
 export function BestSellerList({
   restaurants,
   onOpen,
   onRecommend,
+  title = "Populares",
 }: BestSellerListProps) {
   return (
     <section className="mb-5" aria-labelledby="best-seller-title">
       <div className="mb-3 flex items-center justify-between">
         <h2 id="best-seller-title" className="text-[20px] font-black text-sage">
-          Mejor vendedor
+          {title}
         </h2>
 
         <button
@@ -44,7 +34,7 @@ export function BestSellerList({
       </div>
 
       <div className="grid grid-cols-4 gap-3">
-        {restaurants.map((restaurant, index) => (
+        {restaurants.map((restaurant) => (
           <button
             key={restaurant.id}
             className="h-[82px] overflow-hidden rounded-[16px] p-0 shadow-[0_10px_22px_rgba(108,118,93,0.16)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf"
@@ -53,7 +43,7 @@ export function BestSellerList({
             aria-label={`Abrir ${restaurant.name}`}
           >
             <img
-              src={getBestSellerImage(index)}
+              src={restaurantImage(restaurant.id, restaurant.photo)}
               alt={restaurant.name}
               className="h-full w-full object-cover"
             />
