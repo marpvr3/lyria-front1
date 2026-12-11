@@ -9,10 +9,16 @@ export interface Profile {
 
 export interface Restaurant {
   id: string;
+  slug?: string;
   name: string;
+  description?: string;
   photo: string | null;
-  rating: number;
+  rating: number | null;
   diets: string[];
+  isOpen?: boolean;
+  neighborhood?: string;
+  address?: string;
+  position?: [number, number];
 }
 
 export interface Notification {
@@ -29,10 +35,13 @@ export interface HomeScreenProps {
   user: User | null;
   profile: Profile | null;
   restaurants: Restaurant[];
-  onCategory: (category: string) => void;
+  restaurantsLoading?: boolean;
+  restaurantsError?: string | null;
+  onRetryRestaurants?: () => void;
+  onCategory?: (category: string) => void;
   onOpen: (id: string) => void;
   onMap: () => void;
-  onFavorites: () => void;
+  onFavorites?: () => void;
   onRecommend: () => void;
   onNavigate: (screen: string) => void;
   onLogout: () => void;

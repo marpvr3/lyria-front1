@@ -25,10 +25,17 @@ interface HomeHeaderProps {
   ) => void;
 }
 
+function firstName(user: User | null): string {
+  return user?.nombre.trim().split(" ")[0] ?? "";
+}
+
 export function HomeHeader({
+  user,
   onOpenNotifications,
   onNavigate,
 }: HomeHeaderProps) {
+  const name = firstName(user);
+
   const [
     search,
     setSearch,
@@ -36,12 +43,10 @@ export function HomeHeader({
 
   return (
     <header className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="max-w-[205px]">
-          <p className="text-[17px] font-black leading-[1.12] text-white">
-            Descubre lugares que se adaptan a ti.
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="min-w-0 truncate text-[24px] font-black leading-none tracking-[-0.02em] text-white">
+          {name ? `Hola, ${name}` : "Hola"}
+        </h1>
 
         <div className="flex shrink-0 items-center gap-2">
           <button

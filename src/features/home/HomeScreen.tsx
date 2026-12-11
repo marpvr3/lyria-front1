@@ -7,15 +7,15 @@ import {
 import type { HomeScreenProps } from "./domain/home.types";
 
 import {
-  categories,
   notificationPool,
   promoSlides,
 } from "./data/home.mock";
 
+import { useUserRestrictions } from "@/features/Perfil/hooks/useUserRestrictions";
 import { AppShell } from "@/layouts/AppShell";
 
 import { HomeHeader } from "./components/HomeHeader";
-import { CategoryFilters } from "./components/CategoryFilters";
+import { matchRestaurants } from "./domain/matchRestaurants";
 import { BestSellerList } from "./components/BestSellerList";
 import { PromoCard } from "./components/PromoCard";
 import { RecommendedGrid } from "./components/RecommendedGrid";
@@ -115,10 +115,8 @@ export function HomeScreen({
   user,
   profile,
   restaurants,
-  onCategory,
   onOpen,
   onMap,
-  onFavorites,
   onRecommend,
   onNavigate,
   onLogout,
@@ -128,25 +126,32 @@ export function HomeScreen({
     setNotificationsOpen,
   ] = useState(false);
 
-  const bestSellers =
-    useMemo(() => {
-      return restaurants
-        .filter(
-          (restaurant) =>
-            restaurant.rating >= 4.5,
-        )
-        .slice(0, 4);
-    }, [restaurants]);
+  const { restrictions } =
+    useUserRestrictions();
 
-  const recommended =
-    useMemo(() => {
-      return restaurants
-        .filter(
-          (restaurant) =>
-            restaurant.diets.length >= 2,
-        )
-        .slice(0, 2);
-    }, [restaurants]);
+  const forYou =
+    useMemo(
+      () =>
+        matchRestaurants(
+          restaurants,
+          restrictions,
+        ).map(
+          (item) =>
+            item.restaurant,
+        ),
+      [
+        restaurants,
+        restrictions,
+      ],
+    );
+
+  const topForYou =
+    forYou.slice(0, 4);
+
+  const recommended = [
+    ...forYou.slice(4),
+    ...topForYou,
+  ];
 
   const notifications =
     useMemo(() => {
@@ -182,7 +187,7 @@ export function HomeScreen({
             : ""
         }`}
       >
-        <section className="bg-sage px-6 pb-10 pt-8">
+        <section className="bg-sage px-6 pb-11 pt-11">
           <HomeHeader
             user={user}
             profile={profile}
@@ -199,24 +204,17 @@ export function HomeScreen({
         </section>
 
         <section className="-mt-7 rounded-t-[38px] bg-white px-5 pb-5 pt-5 shadow-[0_-10px_24px_rgba(57,64,50,0.08)]">
-          <CategoryFilters
-            categories={
-              categories
-            }
-            onCategory={
-              onCategory
-            }
-          />
-
-          <div className="h-5" />
-
           <BestSellerList
+            title={
+              restrictions.length >
+              0
+                ? "Tus restaurantes"
+                : "Populares"
+            }
             restaurants={
-              bestSellers
+              topForYou
             }
-            onOpen={
-              onOpen
-            }
+            onOpen={onOpen}
             onRecommend={
               onRecommend
             }
@@ -224,26 +222,23 @@ export function HomeScreen({
 
           <HomePromo
             bestSellers={
-              bestSellers
+              topForYou
             }
             restaurants={
               restaurants
             }
           />
 
-          <div className="mt-6">
-            <RecommendedGrid
-              restaurants={
-                recommended
-              }
-              onOpen={
-                onOpen
-              }
-              onFavorites={
-                onFavorites
-              }
-            />
-          </div>
+          {recommended.length > 0 && (
+            <div className="mt-6">
+              <RecommendedGrid
+                restaurants={
+                  recommended
+                }
+                onOpen={onOpen}
+              />
+            </div>
+          )}
         </section>
       </main>
 

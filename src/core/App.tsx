@@ -1,14 +1,38 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import { clearSession } from "@/core/auth/authSession";
+import {
+  clearSession,
+  loadSession,
+} from "@/core/auth/authSession";
 
 import { HomeScreen } from "@/features/home";
 
 import {
   mockProfile,
   mockRestaurants,
-  mockUser,
 } from "@/features/home/data/home.mock";
+
+import { FavoritesScreen } from "@/features/Favoritos/FavoritesScreen";
+
+import { MapScreen } from "@/features/map/MapScreen";
+
+import { RestaurantListScreen } from "@/features/home/RestaurantListScreen";
+
+import { RestaurantDetailScreen } from "@/features/restaurants/RestaurantDetailScreen";
+
+import {
+  getRestaurantDetails,
+  isOpenNow,
+} from "@/features/restaurants/restaurantDetails";
+
+import { FOR_YOU } from "@/features/home/components/CategoryFilters";
+
+import { SupportScreen } from "@/features/Soporte/SupportScreen";
+
+import { ProfileScreen } from "@/features/Perfil/ProfileScreen";
+
+import { logoutOnServer } from "@/features/Perfil/services/profile.api";
+
 
 import { CommunityScreen } from "../features/Comunidad/CommunityScreen";
 
@@ -35,6 +59,12 @@ type Screen =
   | "register"
   | "verify-email"
   | "home"
+  | "map"
+  | "profile"
+  | "favorites"
+  | "support"
+  | "restaurants"
+  | "restaurant"
   | "community"
   | "community-group"
   | "community-post"
@@ -43,6 +73,69 @@ type Screen =
 function App() {
   const [screen, setScreen] =
     useState<Screen>("splash");
+
+  const [
+    listFilter,
+    setListFilter,
+  ] = useState(FOR_YOU);
+
+  function openRestaurantList(
+    filter: string,
+  ) {
+    setListFilter(filter);
+    setScreen("restaurants");
+  }
+
+  const restaurants = useMemo(
+    () =>
+      mockRestaurants.map(
+        (restaurant) => ({
+          ...restaurant,
+          isOpen: isOpenNow(
+            getRestaurantDetails(
+              restaurant,
+            ),
+          ),
+        }),
+      ),
+    [],
+  );
+
+  const [
+    openedRestaurant,
+    setOpenedRestaurant,
+  ] = useState<{
+    id: string;
+    from: Screen;
+  } | null>(null);
+
+  function openRestaurant(
+    id: string,
+  ) {
+    setOpenedRestaurant({
+      id,
+      from: screen,
+    });
+    setScreen("restaurant");
+  }
+
+  const sessionUser =
+    loadSession()?.user;
+
+  const user =
+    sessionUser
+      ? {
+          nombre: [
+            sessionUser.name,
+            sessionUser.lastName,
+          ]
+            .filter(Boolean)
+            .join(" "),
+          email:
+            sessionUser.email ??
+            "",
+        }
+      : null;
 
   const [
     selectedGroupId,
@@ -133,9 +226,7 @@ function App() {
       destination ===
       "favorites"
     ) {
-      console.info(
-        "favorites",
-      );
+      setScreen("favorites");
 
       return;
     }
@@ -143,9 +234,16 @@ function App() {
     if (
       destination === "map"
     ) {
-      console.info(
-        "map",
-      );
+      setScreen("map");
+
+      return;
+    }
+
+    if (
+      destination ===
+      "profile"
+    ) {
+      setScreen("profile");
 
       return;
     }
@@ -154,9 +252,7 @@ function App() {
       destination ===
       "support"
     ) {
-      console.info(
-        "support",
-      );
+      setScreen("support");
     }
   }
 
@@ -185,6 +281,14 @@ function App() {
     setScreen(
       "login",
     );
+  }
+
+  async function handleLogout() {
+    await logoutOnServer();
+
+    clearSession();
+
+    setScreen("welcome");
   }
 
   function handleOpenGroup(
@@ -397,53 +501,148 @@ function App() {
     );
   }
 
+  if (screen === "map") {
+    return (
+      <MapScreen
+        restaurants={
+          restaurants
+        }
+        onOpen={
+          openRestaurant
+        }
+        onNavigate={
+          handleNavigation
+        }
+      />
+    );
+  }
+
+  const detailRestaurant =
+    openedRestaurant
+      ? restaurants.find(
+          (item) =>
+            item.id ===
+            openedRestaurant.id,
+        )
+      : undefined;
+
+  if (
+    screen === "restaurant" &&
+    detailRestaurant
+  ) {
+    return (
+      <RestaurantDetailScreen
+        restaurant={
+          detailRestaurant
+        }
+        onBack={() =>
+          setScreen(
+            openedRestaurant?.from ??
+              "home",
+          )
+        }
+        onNavigate={
+          handleNavigation
+        }
+      />
+    );
+  }
+
+  if (screen === "restaurants") {
+    return (
+      <RestaurantListScreen
+        restaurants={
+          restaurants
+        }
+        initialFilter={
+          listFilter
+        }
+        onBack={() =>
+          setScreen("home")
+        }
+        onNavigate={
+          handleNavigation
+        }
+        onOpen={
+          openRestaurant
+        }
+      />
+    );
+  }
+
+  if (screen === "favorites") {
+    return (
+      <FavoritesScreen
+        restaurants={
+          restaurants
+        }
+        onOpen={
+          openRestaurant
+        }
+        onNavigate={
+          handleNavigation
+        }
+      />
+    );
+  }
+
+  if (screen === "support") {
+    return (
+      <SupportScreen
+        onNavigate={
+          handleNavigation
+        }
+      />
+    );
+  }
+
+  if (screen === "profile") {
+    return (
+      <ProfileScreen
+        onBack={() =>
+          setScreen("home")
+        }
+        onNavigate={
+          handleNavigation
+        }
+        onLogout={() => {
+          void handleLogout();
+        }}
+      />
+    );
+  }
+
   return (
     <HomeScreen
-      user={mockUser}
+      user={user}
       profile={
         mockProfile
       }
       restaurants={
-        mockRestaurants
+        restaurants
       }
-      onCategory={(
-        category,
-      ) =>
-        console.info(
-          "category:",
-          category,
-        )
+      onCategory={
+        openRestaurantList
       }
-      onOpen={(id) =>
-        console.info(
-          "open:",
-          id,
-        )
+      onOpen={
+        openRestaurant
       }
       onMap={() =>
-        console.info(
-          "map",
-        )
+        setScreen("map")
       }
       onFavorites={() =>
-        console.info(
-          "favorites",
-        )
+        setScreen("favorites")
       }
       onRecommend={() =>
-        console.info(
-          "recommend",
+        openRestaurantList(
+          FOR_YOU,
         )
       }
       onNavigate={
         handleNavigation
       }
       onLogout={() => {
-        clearSession();
-
-        setScreen(
-          "welcome",
-        );
+        void handleLogout();
       }}
     />
   );
