@@ -16,7 +16,7 @@ import { AppShell } from "@/layouts/AppShell";
 
 import { HomeHeader } from "./components/HomeHeader";
 import { matchRestaurants } from "./domain/matchRestaurants";
-import { BestSellerList } from "./components/BestSellerList";
+import { RestrictionGrid } from "./components/RestrictionGrid";
 import { PromoCard } from "./components/PromoCard";
 import { RecommendedGrid } from "./components/RecommendedGrid";
 import { NotificationsDrawer } from "./components/NotificationsDrawer";
@@ -24,11 +24,13 @@ import { NotificationsDrawer } from "./components/NotificationsDrawer";
 interface HomePromoProps {
   bestSellers: HomeScreenProps["restaurants"];
   restaurants: HomeScreenProps["restaurants"];
+  onAction: (action: string) => void;
 }
 
 function HomePromo({
   bestSellers,
   restaurants,
+  onAction,
 }: HomePromoProps) {
   const [
     activeSlide,
@@ -106,6 +108,7 @@ function HomePromo({
         onSlideChange={
           setActiveSlide
         }
+        onAction={onAction}
       />
     </div>
   );
@@ -117,7 +120,6 @@ export function HomeScreen({
   restaurants,
   onOpen,
   onMap,
-  onRecommend,
   onNavigate,
   onLogout,
 }: HomeScreenProps) {
@@ -129,29 +131,46 @@ export function HomeScreen({
   const { restrictions } =
     useUserRestrictions();
 
+  const [picked, setPicked] =
+    useState<string[] | null>(null);
+
+  const active =
+    picked ?? restrictions;
+
+  function toggleRestriction(
+    name: string,
+  ) {
+    setPicked((current) => {
+      const base =
+        current ?? restrictions;
+      return base.includes(name)
+        ? base.filter(
+            (item) => item !== name,
+          )
+        : [...base, name];
+    });
+  }
+
   const forYou =
     useMemo(
       () =>
         matchRestaurants(
           restaurants,
-          restrictions,
+          active,
         ).map(
           (item) =>
             item.restaurant,
         ),
       [
         restaurants,
-        restrictions,
+        active,
       ],
     );
 
   const topForYou =
     forYou.slice(0, 4);
 
-  const recommended = [
-    ...forYou.slice(4),
-    ...topForYou,
-  ];
+  const recommended = forYou;
 
   const notifications =
     useMemo(() => {
@@ -204,19 +223,11 @@ export function HomeScreen({
         </section>
 
         <section className="-mt-7 rounded-t-[38px] bg-white px-5 pb-5 pt-5 shadow-[0_-10px_24px_rgba(57,64,50,0.08)]">
-          <BestSellerList
-            title={
-              restrictions.length >
-              0
-                ? "Tus restaurantes"
-                : "Populares"
-            }
-            restaurants={
-              topForYou
-            }
-            onOpen={onOpen}
-            onRecommend={
-              onRecommend
+          <RestrictionGrid
+            selected={active}
+            order={restrictions}
+            onToggle={
+              toggleRestriction
             }
           />
 
@@ -227,10 +238,13 @@ export function HomeScreen({
             restaurants={
               restaurants
             }
+            onAction={
+              onNavigate
+            }
           />
 
           {recommended.length > 0 && (
-            <div className="mt-6">
+            <div className="mt-4">
               <RecommendedGrid
                 restaurants={
                   recommended

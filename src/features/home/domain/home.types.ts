@@ -16,6 +16,7 @@ export interface Restaurant {
   rating: number | null;
   diets: string[];
   isOpen?: boolean;
+  plan?: "basico" | "medio" | "premium";
   neighborhood?: string;
   address?: string;
   position?: [number, number];
@@ -29,6 +30,7 @@ export interface Notification {
 export interface PromoSlide {
   small: string;
   title: string;
+  action?: string;
 }
 
 export interface HomeScreenProps {

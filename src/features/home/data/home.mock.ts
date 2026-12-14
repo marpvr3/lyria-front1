@@ -13,6 +13,7 @@ export const mockRestaurants: Restaurant[] = [
   {
     id: "r1",
     name: "Verde & Sano",
+    plan: "medio",
     description: "Cocina vegetal de estación, con carta 100% sin gluten.",
     photo: null,
     rating: 4.8,
@@ -37,6 +38,7 @@ export const mockRestaurants: Restaurant[] = [
   {
     id: "r3",
     name: "Cocina Natural",
+    plan: "medio",
     description: "Comida casera sin TACC, con cocina separada.",
     photo: null,
     rating: 4.9,
@@ -49,6 +51,7 @@ export const mockRestaurants: Restaurant[] = [
   {
     id: "r4",
     name: "Bowl & Grain",
+    plan: "premium",
     description: "Bowls de granos y vegetales para armar a tu gusto.",
     photo: null,
     rating: 4.5,
@@ -107,6 +110,11 @@ export const notificationPool: Notification[] = [
 ];
 
 export const promoSlides: PromoSlide[] = [
+  {
+    small: "Lyria estará en la",
+    title: "Expo Saludable",
+    action: "expo",
+  },
   {
     small: "Experimenta nuestro nuevo plato",
     title: "30% OFF",

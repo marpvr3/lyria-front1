@@ -1,7 +1,8 @@
-import { ChevronLeft } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ChevronLeft, Sparkles } from "lucide-react";
+import { useMemo, useRef, useState, type MouseEvent } from "react";
 
 import { useUserRestrictions } from "@/features/Perfil/hooks/useUserRestrictions";
+import { getRestrictionStyle } from "@/features/restaurants/restrictionStyle";
 import { AppShell } from "@/layouts/AppShell";
 
 import { FOR_YOU } from "./components/CategoryFilters";
@@ -28,9 +29,46 @@ export function RestaurantListScreen({
   const { restrictions } = useUserRestrictions();
   const [filter, setFilter] = useState(initialFilter);
 
+  const sliderRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef({ active: false, startX: 0, startScroll: 0, distance: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+
+  function handleMouseDown(event: MouseEvent<HTMLDivElement>) {
+    if (!sliderRef.current) return;
+    dragRef.current = {
+      active: true,
+      startX: event.pageX,
+      startScroll: sliderRef.current.scrollLeft,
+      distance: 0,
+    };
+    setIsDragging(true);
+  }
+
+  function handleMouseMove(event: MouseEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (!drag.active || !sliderRef.current) return;
+    event.preventDefault();
+    const distance = event.pageX - drag.startX;
+    drag.distance = Math.max(drag.distance, Math.abs(distance));
+    sliderRef.current.scrollLeft = drag.startScroll - distance;
+  }
+
+  function stopDragging() {
+    dragRef.current.active = false;
+    setIsDragging(false);
+  }
+
+  function handleFilter(option: string) {
+    if (dragRef.current.distance > 6) {
+      dragRef.current.distance = 0;
+      return;
+    }
+    setFilter(option);
+  }
+
   const options = useMemo(() => {
     const rest = categories.filter((category) => !restrictions.includes(category));
-    return restrictions.length > 0 ? [FOR_YOU, ...restrictions, ...rest] : categories;
+    return [FOR_YOU, ...restrictions, ...rest];
   }, [restrictions]);
 
   const wanted = filter === FOR_YOU ? restrictions : [filter];
@@ -68,26 +106,39 @@ export function RestaurantListScreen({
         </header>
 
         <section className="-mt-[31px] min-h-[680px] rounded-t-[38px] bg-white px-5 pb-24 pt-5">
-          <div className="-mx-5 mb-5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <div className="flex w-max gap-2">
-              {options.map((option) => {
-                const active = option === filter;
-                return (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => setFilter(option)}
-                    className={`h-[34px] shrink-0 rounded-full border px-3.5 text-[11px] font-bold transition ${
-                      active
-                        ? "border-[#A3B153] bg-[#A3B153] text-white shadow-[0_5px_12px_rgba(163,177,83,0.18)]"
-                        : "border-[#E7E2D8] bg-white text-[#6C765D] hover:border-[#A3B153]/40"
-                    }`}
-                  >
-                    {option}
-                  </button>
-                );
-              })}
-            </div>
+          <div
+            ref={sliderRef}
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={stopDragging}
+            onMouseLeave={stopDragging}
+            className={`-mx-5 mb-4 flex gap-2.5 overflow-x-auto px-5 pb-3 select-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden ${
+              isDragging ? "cursor-grabbing" : "cursor-grab"
+            }`}
+          >
+            {options.map((option) => {
+              const isSelected = option === filter;
+              const Icon = option === FOR_YOU ? Sparkles : getRestrictionStyle(option).Icon;
+
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => handleFilter(option)}
+                  className={`flex h-[39px] shrink-0 items-center gap-2 rounded-full border px-3.5 transition-all duration-200 ${
+                    isSelected
+                      ? "border-[#A3B153] bg-[#A3B153] text-white shadow-[0_6px_14px_rgba(163,177,83,0.20)]"
+                      : "border-[#EAE6DD] bg-white text-[#6C765D] hover:border-[#A3B153]/40"
+                  }`}
+                >
+                  <Icon
+                    className={`h-3.5 w-3.5 ${isSelected ? "text-white" : "text-[#A3B153]"}`}
+                    strokeWidth={1.9}
+                  />
+                  <span className="whitespace-nowrap text-[10px] font-bold">{option}</span>
+                </button>
+              );
+            })}
           </div>
 
           <MatchedRestaurantList

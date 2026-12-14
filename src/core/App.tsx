@@ -25,6 +25,16 @@ import {
   isOpenNow,
 } from "@/features/restaurants/restaurantDetails";
 
+import { getReviewSummary } from "@/features/restaurants/reviews";
+
+import { ExpoScreen } from "@/features/expo/ExpoScreen";
+
+import { PlansScreen } from "@/features/planes/PlansScreen";
+
+import type { PlanId } from "@/features/planes/plans.data";
+
+import { AddRestaurantScreen } from "@/features/addRestaurant/AddRestaurantScreen";
+
 import { FOR_YOU } from "@/features/home/components/CategoryFilters";
 
 import { SupportScreen } from "@/features/Soporte/SupportScreen";
@@ -65,6 +75,9 @@ type Screen =
   | "support"
   | "restaurants"
   | "restaurant"
+  | "expo"
+  | "plans"
+  | "add-restaurant"
   | "community"
   | "community-group"
   | "community-post"
@@ -89,14 +102,27 @@ function App() {
   const restaurants = useMemo(
     () =>
       mockRestaurants.map(
-        (restaurant) => ({
-          ...restaurant,
-          isOpen: isOpenNow(
-            getRestaurantDetails(
-              restaurant,
+        (restaurant) => {
+          const reviews =
+            getReviewSummary(
+              restaurant.id,
+            );
+
+          return {
+            ...restaurant,
+            rating: reviews.count
+              ? Math.round(
+                  reviews.average *
+                    10,
+                ) / 10
+              : restaurant.rating,
+            isOpen: isOpenNow(
+              getRestaurantDetails(
+                restaurant,
+              ),
             ),
-          ),
-        }),
+          };
+        },
       ),
     [],
   );
@@ -108,6 +134,18 @@ function App() {
     id: string;
     from: Screen;
   } | null>(null);
+
+  const [
+    selectedPlan,
+    setSelectedPlan,
+  ] = useState<PlanId>("basico");
+
+  const [
+    returnTo,
+    setReturnTo,
+  ] = useState<
+    Partial<Record<Screen, Screen>>
+  >({});
 
   function openRestaurant(
     id: string,
@@ -253,6 +291,21 @@ function App() {
       "support"
     ) {
       setScreen("support");
+
+      return;
+    }
+
+    if (
+      destination === "expo" ||
+      destination === "plans" ||
+      destination ===
+        "add-restaurant"
+    ) {
+      setReturnTo((current) => ({
+        ...current,
+        [destination]: screen,
+      }));
+      setScreen(destination);
     }
   }
 
@@ -539,6 +592,71 @@ function App() {
           setScreen(
             openedRestaurant?.from ??
               "home",
+          )
+        }
+        onNavigate={
+          handleNavigation
+        }
+      />
+    );
+  }
+
+  if (screen === "expo") {
+    return (
+      <ExpoScreen
+        onBack={() =>
+          setScreen(
+            returnTo.expo ?? "home",
+          )
+        }
+        onNavigate={
+          handleNavigation
+        }
+      />
+    );
+  }
+
+  if (screen === "plans") {
+    return (
+      <PlansScreen
+        onBack={() =>
+          setScreen(
+            returnTo.plans ??
+              "profile",
+          )
+        }
+        onNavigate={
+          handleNavigation
+        }
+        onChoose={(plan) => {
+          setSelectedPlan(plan);
+          setReturnTo((current) => ({
+            ...current,
+            "add-restaurant":
+              "plans",
+          }));
+          setScreen(
+            "add-restaurant",
+          );
+        }}
+      />
+    );
+  }
+
+  if (
+    screen ===
+    "add-restaurant"
+  ) {
+    return (
+      <AddRestaurantScreen
+        initialPlan={
+          selectedPlan
+        }
+        onBack={() =>
+          setScreen(
+            returnTo[
+              "add-restaurant"
+            ] ?? "profile",
           )
         }
         onNavigate={

@@ -10,21 +10,31 @@ import {
 
 export interface RestrictionStyle {
   color: string;
+  textColor: string;
   Icon: RestrictionIcon;
 }
 
+const SAGE = "#6C765D";
+const LEAF = "#A3B153";
+const ROSE = "#EBB5B2";
+const CREAM = "#FBF6E3";
+const WHITE = "#FFFFFF";
+const TEXT = "#394032";
+
 const STYLES: Record<string, RestrictionStyle> = {
-  "Sin TACC": { color: "#D4918C", Icon: SinTaccIcon },
-  Vegano: { color: "#A3B153", Icon: Sprout },
-  Vegetariano: { color: "#6C765D", Icon: Carrot },
-  "Sin lactosa": { color: "#B9A26A", Icon: MilkOff },
-  Keto: { color: "#394032", Icon: Flame },
-  "Sin azúcar": { color: "#B87D78", Icon: SugarFreeIcon },
-  Saludable: { color: "#7E8B35", Icon: Salad },
-  "Sin frutos secos": { color: "#8E8A63", Icon: NutFreeIcon },
+  "Sin TACC": { color: ROSE, textColor: WHITE, Icon: SinTaccIcon },
+  Vegano: { color: LEAF, textColor: WHITE, Icon: Sprout },
+  Vegetariano: { color: SAGE, textColor: WHITE, Icon: Carrot },
+  "Sin lactosa": { color: CREAM, textColor: SAGE, Icon: MilkOff },
+  Keto: { color: TEXT, textColor: WHITE, Icon: Flame },
+  "Sin azúcar": { color: ROSE, textColor: WHITE, Icon: SugarFreeIcon },
+  Saludable: { color: LEAF, textColor: WHITE, Icon: Salad },
+  "Sin frutos secos": { color: SAGE, textColor: WHITE, Icon: NutFreeIcon },
 };
 
-const FALLBACK: RestrictionStyle = { color: "#6C765D", Icon: Salad };
+export const ALL_RESTRICTIONS = Object.keys(STYLES);
+
+const FALLBACK: RestrictionStyle = { color: SAGE, textColor: WHITE, Icon: Salad };
 
 export function getRestrictionStyle(name: string): RestrictionStyle {
   return STYLES[name] ?? FALLBACK;
