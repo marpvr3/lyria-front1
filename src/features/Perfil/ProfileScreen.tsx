@@ -12,6 +12,7 @@ import {
   MapPin,
   Phone,
   ShieldCheck,
+  Store,
   UserRound,
 } from "lucide-react";
 
@@ -70,7 +71,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="mb-2 px-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#394032]/45">
         {title}
       </h2>
-      <div className="divide-y divide-[#F1EEE6] overflow-hidden rounded-[18px] bg-white ring-1 ring-[#EEEAE1]">
+      <div className="divide-y divide-sage/10 overflow-hidden rounded-[18px] bg-white ring-1 ring-sage/15">
         {children}
       </div>
     </section>
@@ -90,7 +91,7 @@ function Row({
 }) {
   const content = (
     <>
-      <Icon size={18} strokeWidth={1.8} className="shrink-0 text-[#6C765D]" />
+      <Icon size={18} strokeWidth={1.8} className="shrink-0 text-sage" />
       <span className="min-w-0 flex-1">
         <span className="block text-[13px] font-semibold text-[#394032]">{label}</span>
         {value !== undefined && (
@@ -111,7 +112,7 @@ function Row({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition hover:bg-[#FAF9F5] active:bg-[#F3F2ED]"
+      className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition hover:bg-cream active:bg-cream"
     >
       {content}
     </button>
@@ -124,7 +125,7 @@ function Avatar({ profile, size }: { profile: UserProfile | null; size: number }
   return (
     <div
       style={{ width: size, height: size }}
-      className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#EEF1DF] text-[#6C765D]"
+      className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-leaf/15 text-sage"
     >
       {profile?.photoUrl ? (
         <img src={profile.photoUrl} alt="" className="h-full w-full object-cover" />
@@ -140,7 +141,7 @@ function Avatar({ profile, size }: { profile: UserProfile | null; size: number }
 }
 
 const inputClass =
-  "h-[48px] w-full rounded-[14px] border border-[#E7E2D8] bg-white px-4 text-[14px] text-[#394032] outline-none transition placeholder:text-[#394032]/35 focus:border-[#A3B153] focus:ring-2 focus:ring-[#A3B153]/20";
+  "h-[48px] w-full rounded-[14px] border border-sage/20 bg-white px-4 text-[14px] text-[#394032] outline-none transition placeholder:text-[#394032]/35 focus:border-leaf focus:ring-2 focus:ring-leaf/20";
 
 function EditProfile({
   profile,
@@ -192,8 +193,8 @@ function EditProfile({
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="min-h-full bg-[#FAF9F5] text-[#394032]">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-[#EEEAE1] bg-white px-2 py-3">
+    <form onSubmit={handleSubmit} noValidate className="min-h-full bg-cream text-[#394032]">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-sage/15 bg-white px-2 py-3">
         <button
           type="button"
           onClick={onCancel}
@@ -206,7 +207,7 @@ function EditProfile({
         <button
           type="submit"
           disabled={saving}
-          className="px-3 py-1.5 text-[13px] font-extrabold text-[#7E8B35] disabled:opacity-50"
+          className="px-3 py-1.5 text-[13px] font-extrabold text-leaf disabled:opacity-50"
         >
           {saving ? "Guardando…" : "Guardar"}
         </button>
@@ -270,7 +271,7 @@ function EditProfile({
         </p>
 
         {error && (
-          <p className="rounded-[14px] bg-[#EBB5B2]/30 px-4 py-3 text-[12px] font-semibold text-[#8E4D47]">
+          <p className="rounded-[14px] bg-rose/30 px-4 py-3 text-[12px] font-semibold text-sage">
             {error}
           </p>
         )}
@@ -343,13 +344,13 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
 
   return (
     <AppShell activeTab="profile" onNavigate={onNavigate}>
-      <main className="relative min-h-full bg-[#FAF9F5] text-[#394032]">
-        <header className="sticky top-0 z-10 flex items-center gap-2 bg-[#FAF9F5]/95 px-3 py-3 backdrop-blur">
+      <main className="relative min-h-full bg-cream text-[#394032]">
+        <header className="sticky top-0 z-10 flex items-center gap-2 bg-cream/95 px-3 py-3 backdrop-blur">
           <button
             type="button"
             onClick={onBack}
             aria-label="Volver"
-            className="grid h-9 w-9 place-items-center rounded-full text-[#394032] hover:bg-[#EEEAE1]"
+            className="grid h-9 w-9 place-items-center rounded-full text-[#394032] hover:bg-sage/15"
           >
             <ChevronLeft size={22} />
           </button>
@@ -358,8 +359,8 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
 
         <div className="px-5 pb-10">
           {error && (
-            <div className="mb-4 rounded-[16px] bg-[#EBB5B2]/30 px-4 py-3">
-              <p className="text-[12px] font-semibold text-[#8E4D47]">{error}</p>
+            <div className="mb-4 rounded-[16px] bg-rose/30 px-4 py-3">
+              <p className="text-[12px] font-semibold text-sage">{error}</p>
               {expired && (
                 <button
                   type="button"
@@ -374,7 +375,7 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
 
           <section className="flex items-center gap-4 pt-1">
             {loading ? (
-              <div className="h-[72px] w-[72px] animate-pulse rounded-full bg-[#EEEAE1]" />
+              <div className="h-[72px] w-[72px] animate-pulse rounded-full bg-sage/15" />
             ) : (
               <Avatar profile={profile} size={72} />
             )}
@@ -382,8 +383,8 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
             <div className="min-w-0 flex-1">
               {loading ? (
                 <>
-                  <div className="h-4 w-36 animate-pulse rounded bg-[#EEEAE1]" />
-                  <div className="mt-2 h-3 w-44 animate-pulse rounded bg-[#EEEAE1]" />
+                  <div className="h-4 w-36 animate-pulse rounded bg-sage/15" />
+                  <div className="mt-2 h-3 w-44 animate-pulse rounded bg-sage/15" />
                 </>
               ) : (
                 <>
@@ -393,7 +394,7 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
                   <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-[#394032]/55">
                     {profile?.email}
                     {profile?.isEmailVerified && (
-                      <BadgeCheck size={14} className="shrink-0 text-[#A3B153]" aria-label="Correo verificado" />
+                      <BadgeCheck size={14} className="shrink-0 text-leaf" aria-label="Correo verificado" />
                     )}
                   </p>
                 </>
@@ -405,7 +406,7 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="mt-4 h-[40px] w-full rounded-[12px] bg-white text-[13px] font-bold text-[#394032] ring-1 ring-[#E7E2D8] transition hover:bg-[#F3F2ED]"
+              className="mt-4 h-[40px] w-full rounded-[12px] bg-white text-[13px] font-bold text-[#394032] ring-1 ring-sage/20 transition hover:bg-cream"
             >
               Editar perfil
             </button>
@@ -416,19 +417,19 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
               <button
                 type="button"
                 onClick={() => onNavigate("favorites")}
-                className="rounded-[16px] bg-white px-4 py-3 text-left ring-1 ring-[#EEEAE1] transition hover:bg-[#FAF9F5]"
+                className="rounded-[16px] bg-white px-4 py-3 text-left ring-1 ring-sage/15 transition hover:bg-cream"
               >
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#394032]/55">
-                  <Heart size={13} className="text-[#EBB5B2]" fill="currentColor" /> Favoritos
+                  <Heart size={13} className="text-rose" fill="currentColor" /> Favoritos
                 </span>
                 <span className="mt-1 block text-[22px] font-extrabold leading-none">
                   {favoriteIds.length}
                 </span>
               </button>
 
-              <div className="rounded-[16px] bg-white px-4 py-3 ring-1 ring-[#EEEAE1]">
+              <div className="rounded-[16px] bg-white px-4 py-3 ring-1 ring-sage/15">
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#394032]/55">
-                  <ShieldCheck size={13} className="text-[#A3B153]" /> Restricciones
+                  <ShieldCheck size={13} className="text-leaf" /> Restricciones
                 </span>
                 <span className="mt-1 block text-[22px] font-extrabold leading-none">
                   {restrictions.length}
@@ -442,7 +443,7 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
               <h2 className="mb-2 px-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#394032]/45">
                 Mi alimentación
               </h2>
-              <div className="rounded-[18px] bg-white p-4 ring-1 ring-[#EEEAE1]">
+              <div className="rounded-[18px] bg-white p-4 ring-1 ring-sage/15">
                 {restrictions.length === 0 ? (
                   <p className="text-[12px] text-[#394032]/55">
                     No tienes restricciones cargadas.
@@ -452,7 +453,7 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
                     {restrictions.map((item) => (
                       <li
                         key={item.restrictionId}
-                        className="rounded-full bg-[#EEF1DF] px-3 py-1.5 text-[12px] font-semibold text-[#5C6650]"
+                        className="rounded-full bg-leaf/15 px-3 py-1.5 text-[12px] font-semibold text-sage"
                       >
                         {item.restrictionName ?? "Restricción"}
                       </li>
@@ -489,6 +490,11 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
                 <Row icon={MapPin} label="Explorar el mapa" onClick={() => onNavigate("map")} />
               </Group>
 
+              <Group title="Para restaurantes">
+                <Row icon={Store} label="Suma tu restaurante" onClick={() => onNavigate("add-restaurant")} />
+                <Row icon={BadgeCheck} label="Planes para restaurantes" onClick={() => onNavigate("plans")} />
+              </Group>
+
               <Group title="Ayuda">
                 <Row icon={Headphones} label="Centro de ayuda" onClick={() => onNavigate("support")} />
               </Group>
@@ -499,7 +505,7 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
             <button
               type="button"
               onClick={onLogout}
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-[18px] bg-white py-3.5 text-[13px] font-bold text-[#B5655F] ring-1 ring-[#EEEAE1] transition hover:bg-[#FDF3F2]"
+              className="mt-6 flex w-full items-center justify-center gap-2 rounded-[18px] bg-white py-3.5 text-[13px] font-bold text-sage ring-1 ring-sage/15 transition hover:bg-rose/20"
             >
               <LogOut size={17} /> Cerrar sesión
             </button>

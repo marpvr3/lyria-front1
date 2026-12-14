@@ -75,7 +75,7 @@ export function SupportScreen({ onNavigate }: SupportScreenProps) {
   return (
     <AppShell activeTab="support" onNavigate={onNavigate}>
       <main className="relative min-h-full bg-white text-[#394032]">
-        <header className="bg-[#6C765D] px-6 pb-[62px] pt-9 text-white">
+        <header className="bg-sage px-6 pb-[62px] pt-9 text-white">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-[29px] font-extrabold tracking-[-0.04em]">Soporte</h1>
@@ -91,7 +91,7 @@ export function SupportScreen({ onNavigate }: SupportScreenProps) {
         </header>
 
         <section className="-mt-[31px] min-h-[680px] rounded-t-[38px] bg-white px-5 pb-24 pt-6">
-          <article className="flex items-center gap-3 overflow-hidden rounded-[25px] bg-[#FBF6E3] py-3 pl-4 pr-2 ring-1 ring-[#EEEAE1]">
+          <article className="flex items-center gap-3 overflow-hidden rounded-[25px] bg-cream py-3 pl-4 pr-2 ring-1 ring-sage/15">
             <div className="min-w-0 flex-1">
               <p className="text-[14px] font-extrabold leading-tight text-[#394032]">
                 ¡Hola! Estamos para ayudarte
@@ -117,7 +117,7 @@ export function SupportScreen({ onNavigate }: SupportScreenProps) {
               return (
                 <li
                   key={faq.question}
-                  className="overflow-hidden rounded-[20px] bg-white shadow-[0_7px_20px_rgba(57,64,50,0.06)] ring-1 ring-[#EEEAE1]"
+                  className="overflow-hidden rounded-[20px] bg-white shadow-[0_7px_20px_rgba(57,64,50,0.06)] ring-1 ring-sage/15"
                 >
                   <button
                     type="button"
@@ -130,7 +130,7 @@ export function SupportScreen({ onNavigate }: SupportScreenProps) {
                     </span>
                     <ChevronDown
                       size={17}
-                      className={`shrink-0 text-[#A3B153] transition-transform ${
+                      className={`shrink-0 text-leaf transition-transform ${
                         isOpen ? "rotate-180" : ""
                       }`}
                     />
@@ -146,13 +146,13 @@ export function SupportScreen({ onNavigate }: SupportScreenProps) {
           </ul>
 
           <h2 className="mt-7 flex items-center gap-2 text-[18px] font-extrabold tracking-[-0.02em]">
-            <MessageCircle size={18} className="text-[#A3B153]" /> Escríbenos
+            <MessageCircle size={18} className="text-leaf" /> Escríbenos
           </h2>
 
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="mt-3 space-y-3 rounded-[25px] bg-white p-4 shadow-[0_7px_20px_rgba(57,64,50,0.06)] ring-1 ring-[#EEEAE1]"
+            className="mt-3 space-y-3 rounded-[25px] bg-white p-4 shadow-[0_7px_20px_rgba(57,64,50,0.06)] ring-1 ring-sage/15"
           >
             <div>
               <p className="mb-2 text-[10.5px] font-bold text-[#394032]/60">Motivo</p>
@@ -166,8 +166,8 @@ export function SupportScreen({ onNavigate }: SupportScreenProps) {
                       onClick={() => setTopic(item)}
                       className={`rounded-full border px-3 py-1.5 text-[10px] font-bold transition ${
                         active
-                          ? "border-[#A3B153] bg-[#A3B153] text-white shadow-[0_6px_14px_rgba(163,177,83,0.20)]"
-                          : "border-[#EAE6DD] bg-white text-[#6C765D] hover:border-[#A3B153]/40"
+                          ? "border-leaf bg-leaf text-white shadow-[0_6px_14px_rgba(163,177,83,0.20)]"
+                          : "border-sage/15 bg-white text-sage hover:border-leaf/40"
                       }`}
                     >
                       {item}
@@ -185,19 +185,19 @@ export function SupportScreen({ onNavigate }: SupportScreenProps) {
                 rows={4}
                 maxLength={1000}
                 placeholder="Cuéntanos qué pasó…"
-                className="w-full resize-none rounded-[18px] bg-[#F6F5F0] px-4 py-3 text-[12px] text-[#394032] outline-none ring-1 ring-[#EEEAE1] placeholder:text-[#394032]/35 focus:ring-[#A3B153]"
+                className="w-full resize-none rounded-[18px] bg-cream px-4 py-3 text-[12px] text-[#394032] outline-none ring-1 ring-sage/15 placeholder:text-[#394032]/35 focus:ring-leaf"
               />
             </label>
 
             {error && (
-              <p className="rounded-[16px] bg-[#EBB5B2]/30 px-3 py-2 text-[10.5px] font-bold text-[#6C765D]">
+              <p className="rounded-[16px] bg-rose/30 px-3 py-2 text-[10.5px] font-bold text-sage">
                 {error}
               </p>
             )}
 
             <button
               type="submit"
-              className="flex h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#A3B153] text-[12px] font-extrabold text-white shadow-[0_8px_18px_rgba(163,177,83,0.28)] transition hover:scale-[1.01]"
+              className="flex h-[44px] w-full items-center justify-center gap-2 rounded-full bg-leaf text-[12px] font-extrabold text-white shadow-[0_8px_18px_rgba(163,177,83,0.28)] transition hover:scale-[1.01]"
             >
               <Send size={15} /> Enviar consulta
             </button>
@@ -205,9 +205,9 @@ export function SupportScreen({ onNavigate }: SupportScreenProps) {
 
           <a
             href={`mailto:${SUPPORT_EMAIL}`}
-            className="mt-4 flex items-center gap-3 rounded-[20px] px-4 py-3 ring-1 ring-[#EEEAE1] transition hover:bg-[#FBF6E3]"
+            className="mt-4 flex items-center gap-3 rounded-[20px] px-4 py-3 ring-1 ring-sage/15 transition hover:bg-cream"
           >
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-[#FBF6E3] text-[#6C765D]">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-cream text-sage">
               <Mail size={16} />
             </span>
             <span>

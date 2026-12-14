@@ -40,7 +40,7 @@ export function FavoritesScreen({
   return (
     <AppShell activeTab="favorites" onNavigate={onNavigate}>
       <main className="relative min-h-full bg-white text-[#394032]">
-        <header className="bg-[#A3B153] px-6 pb-[62px] pt-9 text-white">
+        <header className="bg-leaf px-6 pb-[62px] pt-9 text-white">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-[29px] font-extrabold tracking-[-0.04em]">Favoritos</h1>
@@ -63,20 +63,20 @@ export function FavoritesScreen({
               <Search
                 size={16}
                 strokeWidth={1.9}
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#6C765D]"
+                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sage"
               />
               <input
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Buscar en tus favoritos"
-                className="h-[44px] w-full rounded-full bg-[#F6F5F0] pl-11 pr-4 text-[12px] font-semibold text-[#6C765D] outline-none ring-1 ring-[#EEEAE1] placeholder:text-[#6C765D]/50 focus:ring-[#A3B153]"
+                className="h-[44px] w-full rounded-full bg-cream pl-11 pr-4 text-[12px] font-semibold text-sage outline-none ring-1 ring-sage/15 placeholder:text-sage/50 focus:ring-leaf"
               />
             </div>
           )}
 
           {loading && favorites.length === 0 && (
-            <p className="rounded-[20px] bg-[#FBF6E3] px-4 py-3 text-[11px] font-bold text-[#6C765D]">
+            <p className="rounded-[20px] bg-cream px-4 py-3 text-[11px] font-bold text-sage">
               Cargando tus favoritos…
             </p>
           )}
@@ -93,7 +93,7 @@ export function FavoritesScreen({
               <button
                 type="button"
                 onClick={() => onNavigate("home")}
-                className="mt-5 h-[44px] rounded-full bg-[#A3B153] px-6 text-[12px] font-extrabold text-white shadow-[0_8px_18px_rgba(163,177,83,0.28)] transition hover:scale-[1.02]"
+                className="mt-5 h-[44px] rounded-full bg-leaf px-6 text-[12px] font-extrabold text-white shadow-[0_8px_18px_rgba(163,177,83,0.28)] transition hover:scale-[1.02]"
               >
                 Explorar restaurantes
               </button>
@@ -101,7 +101,7 @@ export function FavoritesScreen({
           )}
 
           {favorites.length > 0 && visible.length === 0 && (
-            <p className="rounded-[20px] bg-[#FBF6E3] px-4 py-3 text-[11px] font-bold text-[#6C765D]">
+            <p className="rounded-[20px] bg-cream px-4 py-3 text-[11px] font-bold text-sage">
               Ningún favorito coincide con “{search}”.
             </p>
           )}
@@ -109,11 +109,11 @@ export function FavoritesScreen({
           <ul className="space-y-4">
             {visible.map((restaurant) => (
               <li key={restaurant.id}>
-                <article className="overflow-hidden rounded-[25px] bg-white shadow-[0_7px_20px_rgba(57,64,50,0.06)] ring-1 ring-[#EEEAE1]">
+                <article className="overflow-hidden rounded-[25px] bg-white shadow-[0_7px_20px_rgba(57,64,50,0.06)] ring-1 ring-sage/15">
                   <button
                     type="button"
                     onClick={() => onOpen?.(restaurant.id)}
-                    className="relative block aspect-[2/1] w-full overflow-hidden bg-[#F3F2ED]"
+                    className="relative block aspect-[2/1] w-full overflow-hidden bg-cream"
                     aria-label={`Abrir ${restaurant.name}`}
                   >
                     <img
@@ -121,13 +121,13 @@ export function FavoritesScreen({
                       alt=""
                       className="h-full w-full object-cover transition-transform duration-500 hover:scale-[1.02]"
                     />
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%] bg-gradient-to-t from-black/25 to-transparent" />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%] bg-gradient-to-t from-[#394032]/30 to-transparent" />
                     {restaurant.isOpen !== undefined && (
                       <span
                         className={`absolute bottom-3 left-3 rounded-full px-3 py-1.5 text-[9px] font-bold backdrop-blur-sm ${
                           restaurant.isOpen
-                            ? "bg-white/90 text-[#A3B153]"
-                            : "bg-white/90 text-[#6C765D]/70"
+                            ? "bg-white/90 text-leaf"
+                            : "bg-white/90 text-sage/70"
                         }`}
                       >
                         {restaurant.isOpen ? "Abierto ahora" : "Cerrado ahora"}
@@ -150,7 +150,7 @@ export function FavoritesScreen({
                           {restaurant.diets.map((diet) => (
                             <li
                               key={diet}
-                              className="rounded-full border border-[#EAE6DD] px-2.5 py-1 text-[9px] font-bold text-[#6C765D]"
+                              className="rounded-full border border-sage/15 px-2.5 py-1 text-[9px] font-bold text-sage"
                             >
                               {diet}
                             </li>
@@ -164,7 +164,7 @@ export function FavoritesScreen({
                         type="button"
                         onClick={() => onNavigate("map")}
                         aria-label={`Ver ${restaurant.name} en el mapa`}
-                        className="grid h-9 w-9 place-items-center rounded-full bg-[#FBF6E3] text-[#6C765D] transition hover:scale-105"
+                        className="grid h-9 w-9 place-items-center rounded-full bg-cream text-sage transition hover:scale-105"
                       >
                         <MapPin size={16} strokeWidth={1.9} />
                       </button>
@@ -172,7 +172,7 @@ export function FavoritesScreen({
                         type="button"
                         onClick={() => toggleFavorite(restaurant.id)}
                         aria-label={`Quitar ${restaurant.name} de favoritos`}
-                        className="grid h-9 w-9 place-items-center rounded-full bg-[#EBB5B2] text-white shadow-[0_6px_14px_rgba(235,181,178,0.35)] transition hover:scale-105"
+                        className="grid h-9 w-9 place-items-center rounded-full bg-rose text-white shadow-[0_6px_14px_rgba(235,181,178,0.35)] transition hover:scale-105"
                       >
                         <Heart size={16} strokeWidth={1.9} fill="currentColor" />
                       </button>

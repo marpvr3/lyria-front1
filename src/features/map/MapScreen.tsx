@@ -50,39 +50,44 @@ const shadow = "shadow-[0_2px_10px_rgba(57,64,50,0.16)]";
 
 const iconMarkupCache = new Map<string, string>();
 
-function restrictionIconMarkup(restriction: string): string {
-  const cached = iconMarkupCache.get(restriction);
+function restrictionIconMarkup(restriction: string, size: number): string {
+  const key = `${restriction}-${size}`;
+  const cached = iconMarkupCache.get(key);
   if (cached) return cached;
 
-  const { Icon } = getRestrictionStyle(restriction);
+  const { Icon, textColor } = getRestrictionStyle(restriction);
   const markup = renderToStaticMarkup(
-    createElement(Icon, { width: 16, height: 16, color: "#ffffff", strokeWidth: 2.2 }),
+    createElement(Icon, { width: size, height: size, color: textColor, strokeWidth: 2 }),
   );
-  iconMarkupCache.set(restriction, markup);
+  iconMarkupCache.set(key, markup);
   return markup;
 }
 
+const CREAM = "#FBF6E3";
+
 function pinIcon(L: LeafletStatic, selected: boolean, restriction: string) {
   const { color } = getRestrictionStyle(restriction);
-  const size = selected ? 44 : 34;
+  const width = selected ? 46 : 36;
+  const height = Math.round(width * 1.3);
+  const iconSize = Math.round(width * 0.46);
+  const outline = color === CREAM ? "#6C765D" : "#FFFFFF";
 
   const html = `
-    <div style="position:relative;width:${size}px;height:${size + 8}px;transition:transform .2s;">
-      <div style="position:absolute;left:50%;bottom:1px;width:10px;height:10px;
-        transform:translateX(-50%) rotate(45deg);background:${color};
-        border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;"></div>
-      <div style="position:absolute;top:0;left:0;width:${size}px;height:${size}px;
-        display:grid;place-items:center;border-radius:9999px;background:${color};
-        border:2.5px solid #fff;box-shadow:0 4px 10px rgba(57,64,50,.25);">
-        <div style="display:grid;transform:scale(${selected ? 1.2 : 1});">${restrictionIconMarkup(restriction)}</div>
+    <div style="position:relative;width:${width}px;height:${height}px;filter:drop-shadow(0 4px 5px rgba(57,64,50,.30));">
+      <svg width="${width}" height="${height}" viewBox="0 0 40 52" style="position:absolute;inset:0;display:block;">
+        <path d="M20 2C10.06 2 2 9.86 2 19.56c0 6.3 3.07 11.05 7.4 16.9l8.5 11.55a2.6 2.6 0 0 0 4.2 0l8.5-11.55C34.93 30.61 38 25.86 38 19.56 38 9.86 29.94 2 20 2Z"
+          fill="${color}" stroke="${outline}" stroke-width="2.5" stroke-linejoin="round"/>
+      </svg>
+      <div style="position:absolute;left:0;right:0;top:${Math.round(height * 0.16)}px;display:flex;justify-content:center;">
+        ${restrictionIconMarkup(restriction, iconSize)}
       </div>
     </div>`;
 
   return L.divIcon({
     html,
     className: "lyria-map-pin",
-    iconSize: [size, size + 8],
-    iconAnchor: [size / 2, size + 6],
+    iconSize: [width, height],
+    iconAnchor: [width / 2, height - 2],
   });
 }
 
@@ -90,7 +95,7 @@ function ColorDot({ restriction }: { restriction: string }) {
   return (
     <span
       aria-hidden
-      className="h-2 w-2 shrink-0 rounded-full"
+      className="h-2 w-2 shrink-0 rounded-full ring-1 ring-sage/30"
       style={{ backgroundColor: getRestrictionStyle(restriction).color }}
     />
   );
@@ -123,7 +128,7 @@ function ResultCard({
         <span className="mt-0.5 flex items-center gap-1 text-[10px] text-[#394032]/55">
           {restaurant.rating !== null && (
             <>
-              <Star size={10} fill="#A3B153" className="text-[#A3B153]" />
+              <Star size={10} fill="#A3B153" className="text-leaf" />
               <span className="font-bold text-[#394032]/80">{restaurant.rating.toFixed(1)}</span>
               <span>·</span>
             </>
@@ -132,7 +137,7 @@ function ResultCard({
         </span>
         <span
           className={`mt-0.5 block truncate text-[10px] font-bold ${
-            status.open ? "text-[#7E8B35]" : "text-[#B5655F]"
+            status.open ? "text-leaf" : "text-sage"
           }`}
         >
           {status.text}
@@ -168,7 +173,7 @@ function RestaurantSheet({
   const fitsAll = userRestrictions.length > 0 && matching.length === userRestrictions.length;
 
   const actionClass =
-    "flex flex-col items-center gap-1 text-[10px] font-bold text-[#6C765D] transition hover:opacity-80";
+    "flex flex-col items-center gap-1 text-[10px] font-bold text-sage transition hover:opacity-80";
   const circleClass = "grid h-11 w-11 place-items-center rounded-full";
 
   return (
@@ -196,7 +201,7 @@ function RestaurantSheet({
           <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#394032]/60">
             {restaurant.rating !== null && (
               <>
-                <Star size={11} fill="#A3B153" className="text-[#A3B153]" />
+                <Star size={11} fill="#A3B153" className="text-leaf" />
                 <span className="font-bold text-[#394032]/80">{restaurant.rating.toFixed(1)}</span>
                 <span>·</span>
               </>
@@ -205,7 +210,7 @@ function RestaurantSheet({
             <span>·</span>
             <span className="truncate">{restaurant.neighborhood}</span>
           </p>
-          <p className={`mt-0.5 text-[11px] font-bold ${status.open ? "text-[#7E8B35]" : "text-[#B5655F]"}`}>
+          <p className={`mt-0.5 text-[11px] font-bold ${status.open ? "text-leaf" : "text-sage"}`}>
             {status.text}
           </p>
         </div>
@@ -214,7 +219,7 @@ function RestaurantSheet({
           type="button"
           onClick={onClose}
           aria-label="Cerrar"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#F3F2ED] text-[#394032]/70 hover:bg-[#EAE6DD]"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-cream text-[#394032]/70 hover:bg-sage/15"
         >
           <X size={15} />
         </button>
@@ -223,7 +228,7 @@ function RestaurantSheet({
       {userRestrictions.length > 0 && matching.length > 0 && (
         <p
           className={`mt-3 rounded-[12px] px-3 py-2 text-[11px] font-bold ${
-            fitsAll ? "bg-[#F1F4E2] text-[#5C6650]" : "bg-[#FBF6E3] text-[#8A7A3F]"
+            fitsAll ? "bg-leaf/15 text-sage" : "bg-cream text-sage"
           }`}
         >
           {fitsAll
@@ -236,7 +241,7 @@ function RestaurantSheet({
         {restaurant.diets.map((diet) => (
           <li
             key={diet}
-            className="flex items-center gap-1.5 rounded-full bg-[#F6F5F0] px-2.5 py-1 text-[10px] font-semibold text-[#394032]/75"
+            className="flex items-center gap-1.5 rounded-full bg-cream px-2.5 py-1 text-[10px] font-semibold text-[#394032]/75"
           >
             <ColorDot restriction={diet} />
             {diet}
@@ -247,25 +252,25 @@ function RestaurantSheet({
 
       <div className="mt-4 grid grid-cols-4 gap-2">
         <a href={directionsUrl(restaurant)} target="_blank" rel="noreferrer" className={actionClass}>
-          <span className={`${circleClass} bg-[#A3B153] text-white shadow-[0_6px_14px_rgba(163,177,83,0.30)]`}>
+          <span className={`${circleClass} bg-leaf text-white shadow-[0_6px_14px_rgba(163,177,83,0.30)]`}>
             <Navigation size={18} />
           </span>
           Cómo llegar
         </a>
         <a href={`tel:${details.phone.replace(/\s|-/g, "")}`} className={actionClass}>
-          <span className={`${circleClass} bg-[#FBF6E3]`}>
+          <span className={`${circleClass} bg-cream`}>
             <Phone size={18} />
           </span>
           Llamar
         </a>
         <button type="button" onClick={onToggleFavorite} aria-pressed={isFavorite} className={actionClass}>
-          <span className={`${circleClass} ${isFavorite ? "bg-[#EBB5B2] text-white" : "bg-[#FBF6E3]"}`}>
+          <span className={`${circleClass} ${isFavorite ? "bg-rose text-white" : "bg-cream"}`}>
             <Heart size={18} fill={isFavorite ? "currentColor" : "none"} />
           </span>
           {isFavorite ? "Guardado" : "Guardar"}
         </button>
         <button type="button" onClick={onOpen} className={actionClass}>
-          <span className={`${circleClass} bg-[#FBF6E3]`}>
+          <span className={`${circleClass} bg-cream`}>
             <ChevronRight size={20} />
           </span>
           Ver más
@@ -428,7 +433,7 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
             radius: 8,
             color: "#ffffff",
             weight: 3,
-            fillColor: "#4285F4",
+            fillColor: "#6C765D",
             fillOpacity: 1,
           }).addTo(map);
         }
@@ -443,7 +448,7 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
 
   return (
     <AppShell activeTab="map" onNavigate={onNavigate}>
-      <main className="relative h-full overflow-hidden bg-[#F3F2ED] text-[#394032]">
+      <main className="relative -mb-[88px] h-[calc(100%+88px)] overflow-hidden bg-cream text-[#394032]">
         <div
           ref={containerRef}
           className="absolute inset-0 isolate z-0 [&_.leaflet-tile-pane]:[filter:saturate(0.55)_sepia(0.12)_brightness(1.03)]"
@@ -455,7 +460,7 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
           <div
             className={`pointer-events-auto mx-4 flex h-[48px] items-center gap-2.5 rounded-full bg-white pl-4 pr-1.5 ${shadow}`}
           >
-            <Search size={17} className="shrink-0 text-[#6C765D]" />
+            <Search size={17} className="shrink-0 text-sage" />
             <input
               type="search"
               value={search}
@@ -471,7 +476,7 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
                 type="button"
                 onClick={() => setSearch("")}
                 aria-label="Borrar búsqueda"
-                className="grid h-8 w-8 place-items-center rounded-full text-[#394032]/50 hover:bg-[#F3F2ED]"
+                className="grid h-8 w-8 place-items-center rounded-full text-[#394032]/50 hover:bg-cream"
               >
                 <X size={16} />
               </button>
@@ -480,7 +485,7 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
               type="button"
               onClick={() => onNavigate("profile")}
               aria-label="Abrir perfil"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#6C765D] text-white"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sage text-white"
             >
               <UserRound size={16} strokeWidth={2} />
             </button>
@@ -489,6 +494,9 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
           <div className="pointer-events-auto mt-2.5 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {chips.map((name) => {
               const active = name === activeChip;
+              const { color, Icon } = getRestrictionStyle(name);
+              const iconColor = color === CREAM ? "#6C765D" : color;
+
               return (
                 <button
                   key={name}
@@ -497,12 +505,18 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
                     setActiveChip(active ? null : name);
                     setSelectedId(null);
                   }}
-                  className={`flex h-[32px] shrink-0 items-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition ${shadow} ${
-                    active ? "bg-[#6C765D] text-white" : "bg-white text-[#394032]/75 hover:bg-[#FBF6E3]"
+                  className={`flex h-[39px] shrink-0 items-center gap-2 rounded-full border px-3.5 shadow-[0_4px_12px_rgba(57,64,50,0.12)] transition-all duration-200 ${
+                    active
+                      ? "border-[#A3B153] bg-[#A3B153] text-white"
+                      : "border-[#EAE6DD] bg-white text-[#6C765D] hover:border-[#A3B153]/40"
                   }`}
                 >
-                  <ColorDot restriction={name} />
-                  {name}
+                  <Icon
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.9}
+                    style={{ color: active ? "#FFFFFF" : iconColor }}
+                  />
+                  <span className="whitespace-nowrap text-[10px] font-bold">{name}</span>
                 </button>
               );
             })}
@@ -511,13 +525,13 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
 
         {message && (
           <div className="pointer-events-none absolute inset-x-0 top-[120px] z-[600] flex justify-center px-6">
-            <p className={`rounded-full bg-white px-4 py-2 text-[11px] font-bold text-[#6C765D] ${shadow}`}>
+            <p className={`rounded-full bg-white px-4 py-2 text-[11px] font-bold text-sage ${shadow}`}>
               {message}
             </p>
           </div>
         )}
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[600]">
+        <div className="pointer-events-none absolute inset-x-0 bottom-[70px] z-[600]">
           {!selected && (
             <div className="mb-2.5 flex items-end justify-between px-4">
               <span className="rounded-full bg-white/80 px-2 py-0.5 text-[8px] text-[#394032]/50">
@@ -527,7 +541,7 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
                 type="button"
                 onClick={locateMe}
                 aria-label="Mi ubicación"
-                className={`pointer-events-auto grid h-11 w-11 place-items-center rounded-full bg-white text-[#4285F4] ${shadow} hover:bg-[#F3F2ED]`}
+                className={`pointer-events-auto grid h-11 w-11 place-items-center rounded-full bg-white text-sage ${shadow} hover:bg-cream`}
               >
                 <LocateFixed size={19} />
               </button>
@@ -546,7 +560,7 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
               />
             </div>
           ) : filtered.length === 0 ? (
-            <div className={`pointer-events-auto mx-4 mb-4 rounded-[20px] bg-white px-4 py-3 text-[12px] font-bold text-[#6C765D] ${shadow}`}>
+            <div className={`pointer-events-auto mx-4 mb-4 rounded-[20px] bg-white px-4 py-3 text-[12px] font-bold text-sage ${shadow}`}>
               No hay restaurantes que coincidan con tu búsqueda.
             </div>
           ) : (

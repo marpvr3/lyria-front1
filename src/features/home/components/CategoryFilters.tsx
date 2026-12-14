@@ -81,7 +81,7 @@ export function CategoryFilters({
                   className={`grid h-[42px] w-[42px] place-items-center rounded-full transition-transform duration-200 group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-leaf/40 ${
                     isMine
                       ? "bg-leaf text-white shadow-[0_5px_12px_rgba(163,177,83,0.30)]"
-                      : "bg-cream text-sage ring-1 ring-[#EEE6CC]"
+                      : "bg-cream text-sage ring-1 ring-sage/15"
                   }`}
                 >
                   <Icon className="h-[18px] w-[18px]" />
