@@ -11,13 +11,21 @@
  * devuelve y no se registra en ningún log.
  */
 
-import type { AuthSession } from "@/core/auth/authSession";
+import {
+  endSession,
+  loadSession,
+  sessionFromAuthResponse,
+  updateSessionUser,
+  withAuth,
+  type AuthSession,
+} from "@/core/auth/authSession";
 
 import {
   HttpError,
   NetworkError,
   TimeoutError,
   apiClient,
+  isUnauthorizedError,
 } from "@/core/http/apiClient";
 
 import type {
@@ -27,9 +35,6 @@ import type {
 } from "../domain/auth.types";
 
 const LOGIN_PATH = "/api/v1/auth/login";
-
-/** Valor usado cuando el backend no envía `tokenType`. */
-const DEFAULT_TOKEN_TYPE = "Bearer";
 
 /** Mensaje usado cuando el fallo no encaja en ningún caso conocido. */
 const GENERIC_ERROR_MESSAGE = "No pudimos iniciar sesión. Intenta nuevamente.";
@@ -56,35 +61,73 @@ export function login(payload: LoginRequest): Promise<AuthenticationResponse> {
 /**
  * Convierte la respuesta del API en la sesión que se persiste.
  *
- * Devuelve `null` si la respuesta no trae un `accessToken` o un `userId`
- * utilizables: sin token real no se abre sesión, aunque el status sea 200.
- * Los campos nulos del contrato se normalizan a cadena vacía para que la UI no
- * tenga que defenderse de `null` en cada uso.
+ * La lógica vive en `core/auth/authSession.ts` porque la comparten el login y
+ * la renovación de tokens. Devuelve `null` si la respuesta no trae un
+ * `accessToken` o un `userId` utilizables.
  */
 export function toAuthSession(
   response: AuthenticationResponse,
 ): AuthSession | null {
-  const accessToken = response?.accessToken?.trim();
-  const userId = response?.user?.userId?.trim();
+  return sessionFromAuthResponse(response);
+}
 
-  if (!accessToken || !userId) return null;
+/** Resultado de intentar restaurar la sesión guardada al abrir la app. */
+export type RestoreSessionResult =
+  /** No había sesión guardada. */
+  | "none"
+  /** Sesión válida y cuenta confirmada con `GET /users/me`. */
+  | "restored"
+  /** Había sesión, pero ya no es válida (se limpió). */
+  | "ended"
+  /** Había sesión, pero no se pudo verificar (red, timeout, servidor). Se conserva. */
+  | "unverified";
 
-  const refreshToken = response.refreshToken?.trim();
+/** Campos de `GET /api/v1/users/me` que usa la restauración. */
+interface CurrentUserResponse {
+  userId: string;
+  name: string | null;
+  lastName: string | null;
+  email: string | null;
+  status: string | null;
+}
 
-  return {
-    tokenType: response.tokenType?.trim() || DEFAULT_TOKEN_TYPE,
-    accessToken,
-    accessTokenExpiresAtUtc: response.accessTokenExpiresAtUtc ?? "",
-    refreshToken: refreshToken || null,
-    refreshTokenExpiresAtUtc: response.refreshTokenExpiresAtUtc || null,
-    user: {
-      userId,
-      name: response.user.name ?? "",
-      lastName: response.user.lastName ?? "",
-      email: response.user.email ?? "",
-      status: response.user.status ?? "",
-    },
-  };
+const CURRENT_USER_PATH = "/api/v1/users/me";
+
+/**
+ * Restaura la sesión guardada al iniciar la app.
+ *
+ * `GET /users/me` es autenticado: `apiClient` renueva el access token vencido
+ * (o ante 401) antes de contestar, y limpia la sesión si el refresh token ya no
+ * sirve. Un fallo transitorio no cierra la sesión: devuelve `"unverified"`.
+ */
+export async function restoreSession(): Promise<RestoreSessionResult> {
+  const stored = loadSession();
+  if (stored === null) return "none";
+
+  try {
+    const me = await apiClient.get<CurrentUserResponse>(
+      CURRENT_USER_PATH,
+      withAuth(),
+    );
+
+    if (me?.userId !== stored.user.userId) {
+      endSession("revoked");
+      return "ended";
+    }
+
+    updateSessionUser({
+      userId: me.userId,
+      name: me.name ?? "",
+      lastName: me.lastName ?? "",
+      email: me.email ?? "",
+      status: me.status ?? "",
+    });
+
+    return "restored";
+  } catch (cause) {
+    if (isUnauthorizedError(cause)) return "ended";
+    return "unverified";
+  }
 }
 
 /**

@@ -65,12 +65,17 @@ interface LoginScreenProps {
   onBack: () => void;
   onSubmit: () => void;
   onRegister: () => void;
+  onForgotPassword: () => void;
+  /** Aviso informativo (p. ej. tras cambiar la contraseña o el correo). */
+  notice?: string;
 }
 
 export function LoginScreen({
   onBack,
   onSubmit,
   onRegister,
+  onForgotPassword,
+  notice,
 }: LoginScreenProps) {
   const [
     showPassword,
@@ -261,6 +266,15 @@ export function LoginScreen({
                   Nos alegra tenerte de vuelta. Inicia sesión y continúa
                   explorando tus lugares favoritos.
                 </p>
+
+                {notice && (
+                  <p
+                    role="status"
+                    className="mt-4 rounded-[16px] bg-cream px-4 py-3 text-[11px] font-semibold leading-[1.5] text-leaf"
+                  >
+                    {notice}
+                  </p>
+                )}
               </div>
 
               <form
@@ -408,6 +422,7 @@ export function LoginScreen({
 
                 <button
                   type="button"
+                  onClick={onForgotPassword}
                   className="mt-3 block w-full pr-2 text-right text-[10.5px] font-medium text-sage/60 transition hover:text-leaf"
                 >
                   ¿Olvidaste tu contraseña?

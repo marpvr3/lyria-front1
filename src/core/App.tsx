@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
-  clearSession,
   loadSession,
+  onSessionEnded,
+  signOut,
+  type SessionEndReason,
 } from "@/core/auth/authSession";
 
 import { HomeScreen } from "@/features/home";
 
-import {
-  mockProfile,
-  mockRestaurants,
-} from "@/features/home/data/home.mock";
+import { mockProfile } from "@/features/home/data/home.mock";
 
 import { FavoritesScreen } from "@/features/Favoritos/FavoritesScreen";
 
@@ -20,13 +19,6 @@ import { RestaurantListScreen } from "@/features/home/RestaurantListScreen";
 
 import { RestaurantDetailScreen } from "@/features/restaurants/RestaurantDetailScreen";
 
-import {
-  getRestaurantDetails,
-  isOpenNow,
-} from "@/features/restaurants/restaurantDetails";
-
-import { getReviewSummary } from "@/features/restaurants/reviews";
-
 import { ExpoScreen } from "@/features/expo/ExpoScreen";
 
 import { PlansScreen } from "@/features/planes/PlansScreen";
@@ -35,13 +27,23 @@ import type { PlanId } from "@/features/planes/plans.data";
 
 import { AddRestaurantScreen } from "@/features/addRestaurant/AddRestaurantScreen";
 
-import { FOR_YOU } from "@/features/home/components/CategoryFilters";
+import type { Restaurant } from "@/features/home/domain/home.types";
+
+import {
+  forAccount,
+  forgetScroll,
+  initialListNav,
+  withMore,
+  withQuery,
+  withSelected,
+  type ListNav,
+} from "@/features/home/domain/listNavigation";
 
 import { SupportScreen } from "@/features/Soporte/SupportScreen";
 
 import { ProfileScreen } from "@/features/Perfil/ProfileScreen";
 
-import { logoutOnServer } from "@/features/Perfil/services/profile.api";
+import { restoreSession } from "@/features/Login/services/auth.api";
 
 
 import { CommunityScreen } from "../features/Comunidad/CommunityScreen";
@@ -56,6 +58,10 @@ import { EmailVerificationScreen } from "../features/Login/EmailVerificationScre
 
 import { LoginScreen } from "../features/Login/LoginScreen";
 
+import { PasswordResetScreen } from "../features/Login/PasswordResetScreen";
+
+import { PASSWORD_RESET_SUCCESS_NOTICE } from "../features/Login/services/passwordReset.api";
+
 import { RegisterScreen } from "../features/Login/RegisterScreen";
 
 import { SplashScreen } from "../features/Login/SplashScreen";
@@ -68,6 +74,7 @@ type Screen =
   | "login"
   | "register"
   | "verify-email"
+  | "forgot-password"
   | "home"
   | "map"
   | "profile"
@@ -83,55 +90,79 @@ type Screen =
   | "community-post"
   | "community-create";
 
+/** Pantallas que no requieren sesión: un fin de sesión no debe moverlas. */
+const PUBLIC_SCREENS: readonly Screen[] = [
+  "splash",
+  "welcome",
+  "login",
+  "register",
+  "verify-email",
+  "forgot-password",
+];
+
 function App() {
   const [screen, setScreen] =
     useState<Screen>("splash");
 
+  /**
+   * Estado de navegación del listado (restricciones marcadas en Home, texto del
+   * buscador y cantidad cargada). Vive aquí para conservarse al abrir un
+   * detalle o volver a Home; solo se reinicia al limpiar los criterios, al
+   * cerrar sesión o al cambiar de cuenta. No toca las restricciones guardadas.
+   */
   const [
-    listFilter,
-    setListFilter,
-  ] = useState(FOR_YOU);
+    storedListNav,
+    setStoredListNav,
+  ] = useState(
+    initialListNav,
+  );
 
-  function openRestaurantList(
-    filter: string,
+  const currentUserId =
+    loadSession()?.user
+      .userId ?? "";
+
+  const listNav =
+    forAccount(
+      storedListNav,
+      currentUserId,
+    );
+
+  /** Cambia criterios o paginación; los criterios nuevos descartan el scroll guardado. */
+  function updateListNav(
+    change: (
+      state: ListNav,
+    ) => ListNav,
+    criteria = false,
   ) {
-    setListFilter(filter);
-    setScreen("restaurants");
+    if (criteria) {
+      forgetScroll();
+    }
+
+    setStoredListNav(
+      (current) =>
+        change(
+          forAccount(
+            current,
+            currentUserId,
+          ),
+        ),
+    );
   }
 
-  const restaurants = useMemo(
-    () =>
-      mockRestaurants.map(
-        (restaurant) => {
-          const reviews =
-            getReviewSummary(
-              restaurant.id,
-            );
+  function resetListNav() {
+    forgetScroll();
 
-          return {
-            ...restaurant,
-            rating: reviews.count
-              ? Math.round(
-                  reviews.average *
-                    10,
-                ) / 10
-              : restaurant.rating,
-            isOpen: isOpenNow(
-              getRestaurantDetails(
-                restaurant,
-              ),
-            ),
-          };
-        },
-      ),
-    [],
-  );
+    setStoredListNav(
+      initialListNav(),
+    );
+  }
 
   const [
     openedRestaurant,
     setOpenedRestaurant,
   ] = useState<{
     id: string;
+    slug: string | null;
     from: Screen;
   } | null>(null);
 
@@ -147,14 +178,28 @@ function App() {
     Partial<Record<Screen, Screen>>
   >({});
 
+  /** `slug` solo existe para establecimientos reales; sin él el detalle no tiene qué consultar. */
   function openRestaurant(
     id: string,
+    slug: string | null = null,
   ) {
     setOpenedRestaurant({
       id,
+      slug,
       from: screen,
     });
     setScreen("restaurant");
+  }
+
+  /** Abre el detalle real de un establecimiento del listado (id y slug del backend). */
+  function openEstablishment(
+    restaurant: Restaurant,
+  ) {
+    openRestaurant(
+      restaurant.id,
+      restaurant.slug ||
+        null,
+    );
   }
 
   const sessionUser =
@@ -197,6 +242,13 @@ function App() {
     "",
   );
 
+  const [
+    loginNotice,
+    setLoginNotice,
+  ] = useState<string>(
+    "",
+  );
+
   /**
    * Correo pendiente de verificar.
    *
@@ -212,6 +264,14 @@ function App() {
     "",
   );
 
+  /**
+   * Arranque: el splash dura al menos 2 s y, en paralelo, se resuelve la
+   * sesión guardada. No se muestra ninguna pantalla protegida hasta tener el
+   * resultado.
+   * - sin sesión → welcome
+   * - sesión válida, o que no se pudo verificar por un fallo transitorio → home
+   * - sesión que ya no es válida → login
+   */
   useEffect(() => {
     if (
       screen !== "splash"
@@ -219,22 +279,73 @@ function App() {
       return;
     }
 
-    const timer =
-      window.setTimeout(
-        () => {
-          setScreen(
-            "welcome",
+    let cancelled = false;
+
+    const minimumSplash =
+      new Promise<void>(
+        (resolve) => {
+          window.setTimeout(
+            resolve,
+            2000,
           );
         },
-        2000,
       );
 
-    return () => {
-      window.clearTimeout(
-        timer,
+    void Promise.all([
+      minimumSplash,
+      restoreSession(),
+    ]).then(([, result]) => {
+      if (cancelled) {
+        return;
+      }
+
+      setScreen(
+        result === "none"
+          ? "welcome"
+          : result === "ended"
+            ? "login"
+            : "home",
       );
+    });
+
+    return () => {
+      cancelled = true;
     };
   }, [screen]);
+
+  /**
+   * Sesión terminada desde cualquier punto (renovación rechazada, 401 tras
+   * renovar, logout en otra pestaña, y más adelante cambio de contraseña o de
+   * correo). Solo se navega si la persona está en una pantalla protegida; el
+   * splash decide su destino por su cuenta.
+   */
+  useEffect(
+    () =>
+      onSessionEnded(
+        (reason: SessionEndReason) => {
+          setPendingVerificationEmail(
+            "",
+          );
+
+          resetListNav();
+
+          setScreen(
+            (current) =>
+              PUBLIC_SCREENS.includes(
+                current,
+              )
+                ? current
+                : reason ===
+                      "logout" ||
+                    reason ===
+                      "remote"
+                  ? "welcome"
+                  : "login",
+          );
+        },
+      ),
+    [],
+  );
 
   function handleNavigation(
     destination: string,
@@ -325,9 +436,29 @@ function App() {
     );
   }
 
+  /**
+   * Lleva al login con un aviso (p. ej. tras cambiar la contraseña o el
+   * correo). El aviso solo vive en memoria y se descarta al salir del login.
+   */
+  function goToLoginWithNotice(
+    notice: string,
+  ) {
+    setLoginNotice(
+      notice,
+    );
+
+    setScreen(
+      "login",
+    );
+  }
+
   /** Vuelve al login y descarta el correo pendiente: ya cumplió su función. */
   function goToLogin() {
     setPendingVerificationEmail(
+      "",
+    );
+
+    setLoginNotice(
       "",
     );
 
@@ -336,10 +467,14 @@ function App() {
     );
   }
 
-  async function handleLogout() {
-    await logoutOnServer();
+  /**
+   * La sesión local desaparece al instante; la revocación del refresh token en
+   * el backend sigue en segundo plano y no bloquea la navegación.
+   */
+  function handleLogout() {
+    void signOut();
 
-    clearSession();
+    resetListNav();
 
     setScreen("welcome");
   }
@@ -404,21 +539,59 @@ function App() {
   if (
     screen === "login"
   ) {
+    function leaveLogin(
+      destination: Screen,
+    ) {
+      setLoginNotice(
+        "",
+      );
+
+      setScreen(
+        destination,
+      );
+    }
+
     return (
       <LoginScreen
+        notice={
+          loginNotice
+        }
         onBack={() =>
-          setScreen(
+          leaveLogin(
             "welcome",
           )
         }
         onSubmit={() =>
-          setScreen(
+          leaveLogin(
             "home",
           )
         }
         onRegister={() =>
-          setScreen(
+          leaveLogin(
             "register",
+          )
+        }
+        onForgotPassword={() =>
+          leaveLogin(
+            "forgot-password",
+          )
+        }
+      />
+    );
+  }
+
+  if (
+    screen ===
+    "forgot-password"
+  ) {
+    return (
+      <PasswordResetScreen
+        onBack={
+          goToLogin
+        }
+        onReset={() =>
+          goToLoginWithNotice(
+            PASSWORD_RESET_SUCCESS_NOTICE,
           )
         }
       />
@@ -557,9 +730,6 @@ function App() {
   if (screen === "map") {
     return (
       <MapScreen
-        restaurants={
-          restaurants
-        }
         onOpen={
           openRestaurant
         }
@@ -570,28 +740,18 @@ function App() {
     );
   }
 
-  const detailRestaurant =
-    openedRestaurant
-      ? restaurants.find(
-          (item) =>
-            item.id ===
-            openedRestaurant.id,
-        )
-      : undefined;
-
   if (
     screen === "restaurant" &&
-    detailRestaurant
+    openedRestaurant
   ) {
     return (
       <RestaurantDetailScreen
-        restaurant={
-          detailRestaurant
+        slug={
+          openedRestaurant.slug
         }
         onBack={() =>
           setScreen(
-            openedRestaurant?.from ??
-              "home",
+            openedRestaurant.from,
           )
         }
         onNavigate={
@@ -669,11 +829,34 @@ function App() {
   if (screen === "restaurants") {
     return (
       <RestaurantListScreen
-        restaurants={
-          restaurants
+        ownerId={
+          currentUserId
         }
-        initialFilter={
-          listFilter
+        selected={
+          listNav.selected
+        }
+        query={
+          listNav.query
+        }
+        visible={
+          listNav.visible
+        }
+        onQueryChange={(
+          query,
+        ) =>
+          updateListNav(
+            (state) =>
+              withQuery(
+                state,
+                query,
+              ),
+            true,
+          )
+        }
+        onLoadMore={() =>
+          updateListNav(
+            withMore,
+          )
         }
         onBack={() =>
           setScreen("home")
@@ -682,7 +865,7 @@ function App() {
           handleNavigation
         }
         onOpen={
-          openRestaurant
+          openEstablishment
         }
       />
     );
@@ -691,11 +874,8 @@ function App() {
   if (screen === "favorites") {
     return (
       <FavoritesScreen
-        restaurants={
-          restaurants
-        }
         onOpen={
-          openRestaurant
+          openEstablishment
         }
         onNavigate={
           handleNavigation
@@ -726,6 +906,9 @@ function App() {
         onLogout={() => {
           void handleLogout();
         }}
+        onSecurityChanged={
+          goToLoginWithNotice
+        }
       />
     );
   }
@@ -736,14 +919,8 @@ function App() {
       profile={
         mockProfile
       }
-      restaurants={
-        restaurants
-      }
-      onCategory={
-        openRestaurantList
-      }
       onOpen={
-        openRestaurant
+        openEstablishment
       }
       onMap={() =>
         setScreen("map")
@@ -751,9 +928,24 @@ function App() {
       onFavorites={() =>
         setScreen("favorites")
       }
+      selectedRestrictions={
+        listNav.selected
+      }
+      onSelectedRestrictionsChange={(
+        selected,
+      ) =>
+        updateListNav(
+          (state) =>
+            withSelected(
+              state,
+              selected,
+            ),
+          true,
+        )
+      }
       onRecommend={() =>
-        openRestaurantList(
-          FOR_YOU,
+        setScreen(
+          "restaurants",
         )
       }
       onNavigate={

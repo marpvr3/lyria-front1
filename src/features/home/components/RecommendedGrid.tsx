@@ -3,13 +3,13 @@ import { useRef, useState, type MouseEvent } from "react";
 import { Heart, ShieldCheck, Star } from "lucide-react";
 
 import { useFavorites } from "@/features/Favoritos/favorites.store";
-import { restaurantImage } from "@/features/restaurants/restaurantImage";
+import { RestaurantPhoto } from "@/features/restaurants/RestaurantPhoto";
 
 import type { Restaurant } from "../domain/home.types";
 
 interface RecommendedGridProps {
   restaurants: Restaurant[];
-  onOpen: (id: string) => void;
+  onOpen: (restaurant: Restaurant) => void;
   title?: string;
 }
 
@@ -69,27 +69,26 @@ export function RecommendedGrid({
         onMouseMove={handleMouseMove}
         onMouseUp={stopDragging}
         onMouseLeave={stopDragging}
-        className={`-mx-5 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-5 pt-1 select-none after:block after:w-2 after:shrink-0 after:content-[''] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+        className={`-mx-2 flex snap-x scroll-px-2 gap-3 overflow-x-auto px-2 pb-5 pt-1 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
           dragging ? "cursor-grabbing" : "cursor-grab snap-mandatory"
         }`}
       >
-        {restaurants.map((restaurant) => {
+        {restaurants.map((restaurant, index) => {
           const favorite = isFavorite(restaurant.id);
+          const place = restaurant.cities?.join(", ") || restaurant.neighborhood;
           const validated = restaurant.plan === "medio" || restaurant.plan === "premium";
 
           return (
-            <article key={restaurant.id} className="group w-[156px] shrink-0 snap-start rounded-[22px] bg-white p-1.5 pb-2.5 shadow-[0_8px_22px_rgba(57,64,50,0.10)]">
+            <article key={restaurant.id} className={`group w-[calc((100%-12px)/2)] shrink-0 ${index % 2 === 0 ? "snap-start snap-always" : ""} rounded-[22px] bg-white p-1.5 pb-2.5 shadow-[0_8px_22px_rgba(57,64,50,0.10)]`}>
               <div className="relative h-[104px] w-full overflow-hidden rounded-[17px] bg-cream">
                 <button
                   type="button"
-                  onClick={() => !wasDrag() && onOpen(restaurant.id)}
+                  onClick={() => !wasDrag() && onOpen(restaurant)}
                   aria-label={`Abrir ${restaurant.name}`}
                   className="absolute inset-0 block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-leaf"
                 >
-                  <img
-                    src={restaurantImage(restaurant.id, restaurant.photo)}
-                    alt=""
-                    draggable={false}
+                  <RestaurantPhoto
+                    src={restaurant.photo}
                     className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
                 </button>
@@ -121,7 +120,7 @@ export function RecommendedGrid({
 
               <button
                 type="button"
-                onClick={() => !wasDrag() && onOpen(restaurant.id)}
+                onClick={() => !wasDrag() && onOpen(restaurant)}
                 className="mt-2 block w-full px-1.5 text-left focus-visible:outline-none"
                 tabIndex={-1}
               >
@@ -138,15 +137,9 @@ export function RecommendedGrid({
                   )}
                 </span>
                 <span className="mt-0.5 flex items-center gap-1 text-[10.5px] font-semibold text-[#7D846F]">
-                  {restaurant.neighborhood && <span className="truncate">{restaurant.neighborhood}</span>}
-                  {restaurant.neighborhood && restaurant.isOpen !== undefined && (
-                    <span aria-hidden="true">·</span>
-                  )}
-                  {restaurant.isOpen !== undefined && (
-                    <span className={restaurant.isOpen ? "text-leaf" : "text-[#394032]/60"}>
-                      {restaurant.isOpen ? "Abierto" : "Cerrado"}
-                    </span>
-                  )}
+                  {place && <span className="truncate">{place}</span>}
+                  {place && restaurant.isOpen === true && <span aria-hidden="true">·</span>}
+                  {restaurant.isOpen === true && <span className="text-leaf">Abierto</span>}
                 </span>
               </button>
             </article>

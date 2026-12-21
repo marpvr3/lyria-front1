@@ -1,10 +1,9 @@
-import { useRef, useState, type PointerEvent } from "react";
 import { Check } from "lucide-react";
+import { useRef, useState, type PointerEvent } from "react";
 
-import {
-  ALL_RESTRICTIONS,
-  getRestrictionStyle,
-} from "@/features/restaurants/restrictionStyle";
+import type { UserRestrictionsStatus } from "@/features/Perfil/hooks/useUserRestrictions";
+import type { RestrictionChip } from "@/features/Perfil/services/profile.api";
+import { getRestrictionStyle } from "@/features/restaurants/restrictionStyle";
 
 const PHOTO_IDS: Record<string, string> = {
   "Sin TACC": "1591374780698-fc4d1b0eefb4",
@@ -33,37 +32,36 @@ function inkFor(hex: string): string {
 }
 
 interface RestrictionGridProps {
-  selected: string[];
-  order: string[];
-  onToggle: (restriction: string) => void;
+  items: RestrictionChip[];
+  status: UserRestrictionsStatus;
+  /** `restrictionId` de las restricciones marcadas para filtrar; la selección es temporal. */
+  selectedIds: readonly string[];
+  onToggle: (chip: RestrictionChip) => void;
 }
 
-export function RestrictionGrid({ selected, order, onToggle }: RestrictionGridProps) {
-  const sliderRef = useRef<HTMLUListElement | null>(null);
-  const drag = useRef({ active: false, startX: 0, startScroll: 0, moved: 0 });
-  const [dragging, setDragging] = useState(false);
+/** Restricciones por pantalla: el desplazamiento avanza de a un grupo completo. */
+const PER_VIEW = 4;
 
-  const ordered = [
-    ...order.filter((name) => ALL_RESTRICTIONS.includes(name)),
-    ...ALL_RESTRICTIONS.filter((name) => !order.includes(name)),
-  ];
+export function RestrictionGrid({ items, status, selectedIds, onToggle }: RestrictionGridProps) {
+  const sliderRef = useRef<HTMLUListElement | null>(null);
+  const drag = useRef({ active: false, startX: 0, startScroll: 0 });
+  const moved = useRef(false);
+  const [dragging, setDragging] = useState(false);
 
   function handlePointerDown(event: PointerEvent<HTMLUListElement>) {
     if (event.pointerType !== "mouse" || !sliderRef.current) return;
-    drag.current = {
-      active: true,
-      startX: event.clientX,
-      startScroll: sliderRef.current.scrollLeft,
-      moved: 0,
-    };
+    drag.current = { active: true, startX: event.clientX, startScroll: sliderRef.current.scrollLeft };
+    moved.current = false;
   }
 
   function handlePointerMove(event: PointerEvent<HTMLUListElement>) {
     const state = drag.current;
     if (!state.active || !sliderRef.current) return;
     const distance = event.clientX - state.startX;
-    state.moved = Math.max(state.moved, Math.abs(distance));
-    if (state.moved > 4) setDragging(true);
+    if (Math.abs(distance) > 4) {
+      moved.current = true;
+      setDragging(true);
+    }
     sliderRef.current.scrollLeft = state.startScroll - distance;
   }
 
@@ -72,12 +70,13 @@ export function RestrictionGrid({ selected, order, onToggle }: RestrictionGridPr
     setDragging(false);
   }
 
-  function handleSelect(name: string) {
-    if (drag.current.moved > 6) {
-      drag.current.moved = 0;
+  function handleToggle(chip: RestrictionChip) {
+    // Un arrastre con el mouse no cuenta como selección.
+    if (moved.current) {
+      moved.current = false;
       return;
     }
-    onToggle(name);
+    onToggle(chip);
   }
 
   return (
@@ -86,93 +85,101 @@ export function RestrictionGrid({ selected, order, onToggle }: RestrictionGridPr
         Tus restricciones
       </h2>
 
-      <ul
-        ref={sliderRef}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={endDrag}
-        onPointerLeave={endDrag}
-        className={`-mx-5 flex select-none gap-3.5 overflow-x-auto px-5 pb-1 pt-1 ${
-          dragging ? "cursor-grabbing" : "cursor-grab"
-        }`}
-        style={{ scrollbarWidth: "none" }}
-      >
-        {ordered.map((name) => {
-          const active = selected.includes(name);
-          const { color, Icon } = getRestrictionStyle(name);
-          const isCream = color.toUpperCase() === "#FBF6E3";
-          const accent = isCream ? "#6C765D" : color;
-          const ink = inkFor(color);
+      {status === "loading" && (
+        <p role="status" className="py-4 text-[13px] font-semibold text-[#7D846F]">
+          Cargando tus restricciones…
+        </p>
+      )}
 
-          return (
-            <li key={name} className="shrink-0">
-              <button
-                type="button"
-                onClick={() => handleSelect(name)}
-                aria-pressed={active}
-                className="group flex w-[92px] flex-col items-center gap-2 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage"
+      {status === "error" && (
+        <p role="alert" className="py-4 text-[13px] font-semibold text-[#7D846F]">
+          No pudimos cargar tus restricciones. Intenta nuevamente más tarde.
+        </p>
+      )}
+
+      {status === "ready" && items.length === 0 && (
+        <p className="py-4 text-[13px] font-semibold text-[#7D846F]">
+          No tienes restricciones registradas.
+        </p>
+      )}
+
+      {status === "ready" && items.length > 0 && (
+        <ul
+          ref={sliderRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={endDrag}
+          onPointerLeave={endDrag}
+          className={`flex select-none items-start gap-3 overflow-x-auto pb-1 pt-1 ${
+            dragging ? "cursor-grabbing" : "cursor-grab snap-x snap-mandatory"
+          }`}
+          style={{ scrollbarWidth: "none" }}
+        >
+          {items.map((chip, index) => {
+            const { id, label: name } = chip;
+            const { color, Icon } = getRestrictionStyle(name);
+            const ink = inkFor(color);
+            const hasPhoto = Boolean(photoUrl(name));
+            const selected = selectedIds.includes(id);
+
+            return (
+              <li
+                key={id}
+                className={`flex w-[calc((100%-36px)/4)] shrink-0 first:ml-auto last:mr-auto ${
+                  index % PER_VIEW === 0 ? "snap-start snap-always" : ""
+                }`}
               >
-                <span
-                  className={`relative block h-[86px] w-[86px] rounded-full p-[3px] transition-all duration-300 group-active:scale-90 ${
-                    active ? "scale-100" : "scale-[0.94]"
-                  }`}
-                  style={{
-                    background: active
-                      ? accent
-                      : "conic-gradient(#A3B153, #EBB5B2, #6C765D, #A3B153)",
-                    boxShadow: active ? `0 12px 24px ${accent}55` : "none",
-                  }}
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => handleToggle(chip)}
+                  className="flex w-full flex-col items-center gap-2 rounded-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage"
                 >
                   <span
-                    className="relative block h-full w-full overflow-hidden rounded-full border-[3px] bg-cream"
-                    style={{ borderColor: active && isCream ? "#FBF6E3" : "#FFFFFF" }}
+                    className="block aspect-square w-full max-w-[86px] rounded-full p-[3px] transition-colors"
+                    style={{
+                      background: selected
+                        ? "#6C765D"
+                        : "conic-gradient(#A3B153, #EBB5B2, #6C765D, #A3B153)",
+                    }}
                   >
-                    <img
-                      src={photoUrl(name)}
-                      alt=""
-                      draggable={false}
-                      className={`h-full w-full object-cover transition duration-500 ${
-                        active ? "scale-125 opacity-0" : "scale-100 opacity-100"
-                      }`}
-                    />
-                    <span
-                      className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ${
-                        active ? "opacity-100" : "opacity-0"
-                      }`}
-                      style={{ backgroundColor: color, color: ink }}
-                    >
-                      <Icon
-                        className={`h-9 w-9 transition-transform duration-500 ${
-                          active ? "scale-100" : "scale-50"
-                        }`}
-                        strokeWidth={1.9}
-                        aria-hidden="true"
-                      />
+                    <span className="relative block h-full w-full overflow-hidden rounded-full border-[3px] border-white bg-cream">
+                      {hasPhoto ? (
+                        <img
+                          src={photoUrl(name)}
+                          alt=""
+                          draggable={false}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <span
+                          className="absolute inset-0 flex items-center justify-center"
+                          style={{ backgroundColor: color, color: ink }}
+                        >
+                          <Icon className="h-[46%] w-[46%]" strokeWidth={1.9} aria-hidden="true" />
+                        </span>
+                      )}
+                      {selected && (
+                        <span className="absolute inset-0 flex items-center justify-center bg-sage/60 text-white">
+                          <Check className="h-[44%] w-[44%]" strokeWidth={3} aria-hidden="true" />
+                        </span>
+                      )}
                     </span>
                   </span>
 
                   <span
-                    className={`absolute -right-0.5 bottom-0.5 flex h-[26px] w-[26px] items-center justify-center rounded-full border-[2.5px] border-white bg-[#394032] shadow transition-all duration-300 ${
-                      active ? "scale-100 opacity-100" : "scale-0 opacity-0"
+                    className={`w-full text-center text-[11px] leading-tight [overflow-wrap:anywhere] min-[380px]:text-[12.5px] ${
+                      selected ? "font-extrabold text-sage" : "font-semibold text-[#7D846F]"
                     }`}
-                    aria-hidden="true"
                   >
-                    <Check className="h-3.5 w-3.5 text-white" strokeWidth={3.2} />
+                    {name}
                   </span>
-                </span>
-
-                <span
-                  className={`text-center text-[12.5px] leading-tight transition-colors ${
-                    active ? "font-extrabold text-[#394032]" : "font-semibold text-[#7D846F]"
-                  }`}
-                >
-                  {name}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

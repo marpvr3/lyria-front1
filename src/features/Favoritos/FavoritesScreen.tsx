@@ -3,24 +3,20 @@ import { useMemo, useState } from "react";
 
 import nutria from "@/assets/nutria.png";
 import type { Restaurant } from "@/features/home/domain/home.types";
-import { restaurantImage } from "@/features/restaurants/restaurantImage";
+import { useRestaurants } from "@/features/restaurants/hooks/useRestaurants";
+import { RestaurantPhoto } from "@/features/restaurants/RestaurantPhoto";
 import { AppShell } from "@/layouts/AppShell";
 
 import { useFavorites } from "./favorites.store";
 
 interface FavoritesScreenProps {
-  restaurants: Restaurant[];
-  loading?: boolean;
   onNavigate: (screen: string) => void;
-  onOpen?: (id: string) => void;
+  onOpen?: (restaurant: Restaurant) => void;
 }
 
-export function FavoritesScreen({
-  restaurants,
-  loading = false,
-  onNavigate,
-  onOpen,
-}: FavoritesScreenProps) {
+export function FavoritesScreen({ onNavigate, onOpen }: FavoritesScreenProps) {
+  // Los favoritos viven en el almacenamiento local de la cuenta; los datos del local salen del listado real.
+  const { restaurants, loading, error, reload } = useRestaurants();
   const { favoriteIds, toggleFavorite } = useFavorites();
   const [search, setSearch] = useState("");
 
@@ -81,7 +77,20 @@ export function FavoritesScreen({
             </p>
           )}
 
-          {!loading && favorites.length === 0 && (
+          {error && favorites.length === 0 && (
+            <div role="alert" className="rounded-[20px] bg-cream px-4 py-3 text-[11px] font-bold text-sage">
+              <p>No pudimos cargar tus favoritos.</p>
+              <button
+                type="button"
+                onClick={reload}
+                className="mt-2 h-[34px] rounded-full bg-white px-4 text-[11px] font-extrabold text-sage"
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && favorites.length === 0 && (
             <div className="flex flex-col items-center px-4 pt-4 text-center">
               <img src={nutria} alt="" className="h-[190px] w-auto object-contain" />
               <h2 className="mt-3 text-[18px] font-extrabold tracking-[-0.02em]">
@@ -112,25 +121,19 @@ export function FavoritesScreen({
                 <article className="overflow-hidden rounded-[25px] bg-white shadow-[0_7px_20px_rgba(57,64,50,0.06)] ring-1 ring-sage/15">
                   <button
                     type="button"
-                    onClick={() => onOpen?.(restaurant.id)}
+                    onClick={() => onOpen?.(restaurant)}
                     className="relative block aspect-[2/1] w-full overflow-hidden bg-cream"
                     aria-label={`Abrir ${restaurant.name}`}
                   >
-                    <img
-                      src={restaurantImage(restaurant.id, restaurant.photo)}
-                      alt=""
+                    <RestaurantPhoto
+                      src={restaurant.photo}
+                      iconSize={44}
                       className="h-full w-full object-cover transition-transform duration-500 hover:scale-[1.02]"
                     />
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%] bg-gradient-to-t from-[#394032]/30 to-transparent" />
-                    {restaurant.isOpen !== undefined && (
-                      <span
-                        className={`absolute bottom-3 left-3 rounded-full px-3 py-1.5 text-[9px] font-bold backdrop-blur-sm ${
-                          restaurant.isOpen
-                            ? "bg-white/90 text-leaf"
-                            : "bg-white/90 text-sage/70"
-                        }`}
-                      >
-                        {restaurant.isOpen ? "Abierto ahora" : "Cerrado ahora"}
+                    {restaurant.isOpen === true && (
+                      <span className="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-1.5 text-[9px] font-bold text-leaf backdrop-blur-sm">
+                        Abierto ahora
                       </span>
                     )}
                   </button>

@@ -66,10 +66,14 @@ export interface BranchRestriction {
 
 export interface BranchAvailability {
   isOpen: boolean;
+  /** Código del estado (p. ej. `NoSchedule` cuando la sede no tiene horario). */
   status: string | null;
   statusName: string | null;
   opensAtLocal: string | null;
   closesAtLocal: string | null;
+  localDateTime?: string | null;
+  timeZoneId?: string | null;
+  reason?: string | null;
 }
 
 export interface BranchImage {
@@ -90,7 +94,10 @@ export interface Branch {
     whatsApp: string | null;
     email: string | null;
   } | null;
+  services?: (IdName & { iconUrl?: string | null })[] | null;
   restrictions: BranchRestriction[] | null;
+  /** Se recibe del backend; no se muestra: el horario sale de `availability`. */
+  schedules?: unknown[] | null;
   images: BranchImage[] | null;
   availability: BranchAvailability | null;
 }
@@ -103,6 +110,9 @@ export interface EstablishmentDetail {
   website: string | null;
   instagram: string | null;
   logoUrl: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  category?: (IdName & { description?: string | null; iconUrl?: string | null }) | null;
   branches: Branch[] | null;
 }
 

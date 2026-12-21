@@ -9,7 +9,7 @@ Guía de referencia para Claude Code al trabajar en este repositorio.
 - **Nombre:** lyria-web
 - **Stack:** React 19 + TypeScript + Vite + Tailwind CSS v4 (SPA, renderizado solo en cliente)
 - **Punto de entrada:** `index.html` → `src/main.tsx` → monta `<App />` en `#root`
-- **Estado actual:** Proyecto en etapa inicial. No hay routing, estado global, cliente API, autenticación ni test runner configurados.
+- **Estado actual:** No hay routing ni estado global. Existen cliente API (`core/http/apiClient.ts`), sesión y autenticación (`core/auth/authSession.ts`) y la seguridad de la cuenta integrada con el backend (ver README). Pruebas con `node:test` en `tests/auth/`.
 
 ---
 
@@ -22,7 +22,7 @@ npm run lint      # Revisión con ESLint
 npm run preview   # Vista previa del build de producción
 ```
 
-No hay test runner configurado. Validar con `npm run build` y `npm run lint`.
+Pruebas: `node --test tests/auth/session.test.mjs tests/auth/accountSecurity.test.mjs tests/auth/registerPassword.test.mjs` (sin librerías adicionales). Validar también con `npm run build` y `npm run lint`.
 
 ---
 

@@ -8,20 +8,14 @@ import {
   Navigation,
   Phone,
   Search,
-  Star,
   UserRound,
   X,
 } from "lucide-react";
 
 import { useFavorites } from "@/features/Favoritos/favorites.store";
-import type { Restaurant } from "@/features/home/domain/home.types";
 import { useUserRestrictions } from "@/features/Perfil/hooks/useUserRestrictions";
-import {
-  directionsUrl,
-  getRestaurantDetails,
-  todayStatus,
-} from "@/features/restaurants/restaurantDetails";
-import { restaurantImage } from "@/features/restaurants/restaurantImage";
+import { availabilityView, phoneHref } from "@/features/restaurants/domain/establishmentView";
+import { RestaurantPhoto } from "@/features/restaurants/RestaurantPhoto";
 import { getRestrictionStyle } from "@/features/restaurants/restrictionStyle";
 import { AppShell } from "@/layouts/AppShell";
 
@@ -33,11 +27,28 @@ import {
   type LeafletMarker,
   type LeafletStatic,
 } from "./leaflet";
+import { useMapBranches, type MapBranch } from "./useMapBranches";
 
 interface MapScreenProps {
-  restaurants: Restaurant[];
   onNavigate: (screen: string) => void;
-  onOpen: (id: string) => void;
+  /** Abre el detalle real del establecimiento de la sede (por slug). */
+  onOpen: (id: string, slug: string | null) => void;
+}
+
+function directionsTo(branch: MapBranch): string | null {
+  const destination = branch.position
+    ? branch.position.join(",")
+    : branch.address
+      ? encodeURIComponent(branch.address)
+      : null;
+  return destination ? `https://www.google.com/maps/dir/?api=1&destination=${destination}` : null;
+}
+
+/** Nombre del local y, si la sede tiene uno propio, el de la sede. */
+function branchTitle(branch: MapBranch): string {
+  return branch.branchName === branch.establishmentName
+    ? branch.establishmentName
+    : `${branch.establishmentName} · ${branch.branchName}`;
 }
 
 const DEFAULT_CENTER: LatLngTuple = [-34.6037, -58.4116];
@@ -102,13 +113,13 @@ function ColorDot({ restriction }: { restriction: string }) {
 }
 
 function ResultCard({
-  restaurant,
+  branch,
   onSelect,
 }: {
-  restaurant: Restaurant;
+  branch: MapBranch;
   onSelect: () => void;
 }) {
-  const status = todayStatus(getRestaurantDetails(restaurant));
+  const status = availabilityView(branch.availability);
 
   return (
     <button
@@ -116,25 +127,18 @@ function ResultCard({
       onClick={onSelect}
       className={`flex w-[250px] shrink-0 snap-center items-center gap-3 rounded-[20px] bg-white p-2 text-left ${shadow} transition hover:-translate-y-0.5`}
     >
-      <img
-        src={restaurantImage(restaurant.id, restaurant.photo)}
-        alt=""
-        className="h-[64px] w-[64px] shrink-0 rounded-[14px] object-cover"
-      />
+      <span className="block h-[64px] w-[64px] shrink-0 overflow-hidden rounded-[14px]">
+        <RestaurantPhoto src={branch.imageUrl} iconSize={24} />
+      </span>
       <span className="min-w-0 flex-1 pr-1">
         <span className="block truncate text-[13px] font-extrabold text-[#394032]">
-          {restaurant.name}
+          {branchTitle(branch)}
         </span>
-        <span className="mt-0.5 flex items-center gap-1 text-[10px] text-[#394032]/55">
-          {restaurant.rating !== null && (
-            <>
-              <Star size={10} fill="#A3B153" className="text-leaf" />
-              <span className="font-bold text-[#394032]/80">{restaurant.rating.toFixed(1)}</span>
-              <span>·</span>
-            </>
-          )}
-          <span className="truncate">{restaurant.neighborhood}</span>
-        </span>
+        {(branch.neighborhood || branch.address) && (
+          <span className="mt-0.5 block truncate text-[10px] text-[#394032]/55">
+            {branch.neighborhood || branch.address}
+          </span>
+        )}
         <span
           className={`mt-0.5 block truncate text-[10px] font-bold ${
             status.open ? "text-leaf" : "text-sage"
@@ -143,8 +147,8 @@ function ResultCard({
           {status.text}
         </span>
         <span className="mt-1 flex gap-1">
-          {restaurant.diets.slice(0, 4).map((diet) => (
-            <ColorDot key={diet} restriction={diet} />
+          {branch.restrictions.slice(0, 4).map((restriction) => (
+            <ColorDot key={restriction.id} restriction={restriction.name} />
           ))}
         </span>
       </span>
@@ -153,28 +157,29 @@ function ResultCard({
 }
 
 function RestaurantSheet({
-  restaurant,
-  userRestrictions,
+  branch,
+  userRestrictionIds,
   isFavorite,
   onToggleFavorite,
   onOpen,
   onClose,
 }: {
-  restaurant: Restaurant;
-  userRestrictions: string[];
+  branch: MapBranch;
+  userRestrictionIds: string[];
   isFavorite: boolean;
   onToggleFavorite: () => void;
   onOpen: () => void;
   onClose: () => void;
 }) {
-  const details = getRestaurantDetails(restaurant);
-  const status = todayStatus(details);
-  const matching = restaurant.diets.filter((diet) => userRestrictions.includes(diet));
-  const fitsAll = userRestrictions.length > 0 && matching.length === userRestrictions.length;
+  const status = availabilityView(branch.availability);
+  const matching = branch.restrictions.filter((restriction) => userRestrictionIds.includes(restriction.id));
+  const directions = directionsTo(branch);
+  const phone = phoneHref(branch.phone);
 
   const actionClass =
     "flex flex-col items-center gap-1 text-[10px] font-bold text-sage transition hover:opacity-80";
   const circleClass = "grid h-11 w-11 place-items-center rounded-full";
+  const disabledClass = "pointer-events-none opacity-40";
 
   return (
     <article className="rounded-t-[28px] bg-white px-5 pb-5 pt-2.5 shadow-[0_-8px_28px_rgba(57,64,50,0.16)]">
@@ -184,34 +189,22 @@ function RestaurantSheet({
         <button
           type="button"
           onClick={onOpen}
-          aria-label={`Ver detalle de ${restaurant.name}`}
-          className="shrink-0"
+          aria-label={`Ver detalle de ${branch.establishmentName}`}
+          className="block h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[16px]"
         >
-          <img
-            src={restaurantImage(restaurant.id, restaurant.photo)}
-            alt=""
-            className="h-[72px] w-[72px] rounded-[16px] object-cover"
-          />
+          <RestaurantPhoto src={branch.imageUrl} iconSize={28} />
         </button>
 
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[18px] font-black leading-tight tracking-[-0.02em] text-[#394032]">
-            {restaurant.name}
+            {branchTitle(branch)}
           </h2>
-          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#394032]/60">
-            {restaurant.rating !== null && (
-              <>
-                <Star size={11} fill="#A3B153" className="text-leaf" />
-                <span className="font-bold text-[#394032]/80">{restaurant.rating.toFixed(1)}</span>
-                <span>·</span>
-              </>
-            )}
-            <span>{details.priceRange}</span>
-            <span>·</span>
-            <span className="truncate">{restaurant.neighborhood}</span>
-          </p>
+          {branch.address && (
+            <p className="mt-0.5 line-clamp-2 text-[11px] text-[#394032]/60">{branch.address}</p>
+          )}
           <p className={`mt-0.5 text-[11px] font-bold ${status.open ? "text-leaf" : "text-sage"}`}>
             {status.text}
+            {status.hours ? ` · ${status.hours}` : ""}
           </p>
         </div>
 
@@ -225,39 +218,43 @@ function RestaurantSheet({
         </button>
       </div>
 
-      {userRestrictions.length > 0 && matching.length > 0 && (
-        <p
-          className={`mt-3 rounded-[12px] px-3 py-2 text-[11px] font-bold ${
-            fitsAll ? "bg-leaf/15 text-sage" : "bg-cream text-sage"
-          }`}
-        >
-          {fitsAll
-            ? "✓ Apto para ti: cumple todas tus restricciones"
-            : `Cumple ${matching.length} de tus ${userRestrictions.length} restricciones`}
+      {userRestrictionIds.length > 0 && matching.length > 0 && (
+        <p className="mt-3 rounded-[12px] bg-cream px-3 py-2 text-[11px] font-bold text-sage">
+          Esta sede registra {matching.length} de tus {userRestrictionIds.length} restricciones
         </p>
       )}
 
       <ul className="mt-3 flex flex-wrap gap-1.5">
-        {restaurant.diets.map((diet) => (
+        {branch.restrictions.map((restriction) => (
           <li
-            key={diet}
+            key={restriction.id}
             className="flex items-center gap-1.5 rounded-full bg-cream px-2.5 py-1 text-[10px] font-semibold text-[#394032]/75"
           >
-            <ColorDot restriction={diet} />
-            {diet}
-            <span className="text-[#394032]/40">· {details.compliance[diet]}</span>
+            <ColorDot restriction={restriction.name} />
+            {restriction.name}
+            {restriction.level && <span className="text-[#394032]/40">· {restriction.level}</span>}
           </li>
         ))}
       </ul>
 
       <div className="mt-4 grid grid-cols-4 gap-2">
-        <a href={directionsUrl(restaurant)} target="_blank" rel="noreferrer" className={actionClass}>
+        <a
+          href={directions ?? undefined}
+          target="_blank"
+          rel="noreferrer"
+          aria-disabled={!directions}
+          className={`${actionClass} ${directions ? "" : disabledClass}`}
+        >
           <span className={`${circleClass} bg-leaf text-white shadow-[0_6px_14px_rgba(163,177,83,0.30)]`}>
             <Navigation size={18} />
           </span>
           Cómo llegar
         </a>
-        <a href={`tel:${details.phone.replace(/\s|-/g, "")}`} className={actionClass}>
+        <a
+          href={phone ?? undefined}
+          aria-disabled={!phone}
+          className={`${actionClass} ${phone ? "" : disabledClass}`}
+        >
           <span className={`${circleClass} bg-cream`}>
             <Phone size={18} />
           </span>
@@ -280,9 +277,12 @@ function RestaurantSheet({
   );
 }
 
-export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
+export function MapScreen({ onNavigate, onOpen }: MapScreenProps) {
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { restrictions: userRestrictions } = useUserRestrictions();
+  const { chips: userChips } = useUserRestrictions();
+  const { branches, loading, error, reload } = useMapBranches();
+  const userRestrictionIds = useMemo(() => userChips.map((chip) => chip.id), [userChips]);
+  const userRestrictions = useMemo(() => userChips.map((chip) => chip.label), [userChips]);
 
   const [search, setSearch] = useState("");
   const [activeChip, setActiveChip] = useState<string | null>(null);
@@ -299,37 +299,40 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
 
   const chips = useMemo(() => {
     const all = new Set<string>();
-    restaurants.forEach((restaurant) => restaurant.diets.forEach((diet) => all.add(diet)));
+    branches.forEach((branch) => branch.restrictions.forEach((item) => all.add(item.name)));
     const mine = userRestrictions.filter((name) => all.has(name));
     const rest = [...all].filter((name) => !mine.includes(name)).sort((a, b) => a.localeCompare(b, "es"));
     return [...mine, ...rest];
-  }, [restaurants, userRestrictions]);
+  }, [branches, userRestrictions]);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("es");
-    return restaurants.filter((restaurant) => {
-      const matchesChip = activeChip === null || restaurant.diets.includes(activeChip);
+    return branches.filter((branch) => {
+      const matchesChip =
+        activeChip === null || branch.restrictions.some((item) => item.name === activeChip);
       const matchesSearch =
         term === "" ||
-        `${restaurant.name} ${restaurant.neighborhood ?? ""} ${restaurant.address ?? ""}`
+        `${branch.establishmentName} ${branch.branchName} ${branch.neighborhood} ${branch.address}`
           .toLocaleLowerCase("es")
           .includes(term);
       return matchesChip && matchesSearch;
     });
-  }, [restaurants, activeChip, search]);
+  }, [branches, activeChip, search]);
 
-  const located = useMemo(() => filtered.filter((restaurant) => restaurant.position), [filtered]);
-  const selected = filtered.find((restaurant) => restaurant.id === selectedId) ?? null;
+  // Solo se dibujan sedes con coordenadas reales; nunca se estima una ubicación.
+  const located = useMemo(() => filtered.filter((branch) => branch.position), [filtered]);
+  const selected = filtered.find((branch) => branch.id === selectedId) ?? null;
 
   const pinRestriction = useMemo(() => {
     const byId = new Map<string, string>();
-    located.forEach((restaurant) => {
+    located.forEach((branch) => {
+      const names = branch.restrictions.map((item) => item.name);
       const chosen =
-        (activeChip && restaurant.diets.includes(activeChip) ? activeChip : undefined) ??
-        restaurant.diets.find((diet) => userRestrictions.includes(diet)) ??
-        restaurant.diets[0] ??
+        (activeChip && names.includes(activeChip) ? activeChip : undefined) ??
+        names.find((name) => userRestrictions.includes(name)) ??
+        names[0] ??
         "";
-      byId.set(restaurant.id, chosen);
+      byId.set(branch.id, chosen);
     });
     return byId;
   }, [located, activeChip, userRestrictions]);
@@ -381,18 +384,18 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
     markers.forEach((marker) => marker.remove());
     markers.clear();
 
-    located.forEach((restaurant) => {
-      if (!restaurant.position) return;
-      const marker = L.marker(restaurant.position, {
-        icon: pinIcon(L, false, pinRestriction.get(restaurant.id) ?? ""),
-        title: restaurant.name,
+    located.forEach((branch) => {
+      if (!branch.position) return;
+      const marker = L.marker(branch.position, {
+        icon: pinIcon(L, false, pinRestriction.get(branch.id) ?? ""),
+        title: branchTitle(branch),
       })
         .addTo(map)
-        .on("click", () => setSelectedId(restaurant.id));
-      markers.set(restaurant.id, marker);
+        .on("click", () => setSelectedId(branch.id));
+      markers.set(branch.id, marker);
     });
 
-    const points = located.flatMap((restaurant) => (restaurant.position ? [restaurant.position] : []));
+    const points = located.flatMap((branch) => (branch.position ? [branch.position] : []));
     if (points.length > 1) map.fitBounds(points, { padding: [50, 50], maxZoom: FOCUS_ZOOM });
     else if (points.length === 1 && points[0]) map.setView(points[0], FOCUS_ZOOM);
   }, [located, pinRestriction, mapReady]);
@@ -444,7 +447,11 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
     );
   }
 
-  const message = mapError ?? notice ?? (!mapReady ? "Cargando mapa…" : null);
+  const message =
+    mapError ??
+    notice ??
+    error ??
+    (loading ? "Cargando restaurantes…" : !mapReady ? "Cargando mapa…" : null);
 
   return (
     <AppShell activeTab="map" onNavigate={onNavigate}>
@@ -525,8 +532,15 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
 
         {message && (
           <div className="pointer-events-none absolute inset-x-0 top-[120px] z-[600] flex justify-center px-6">
-            <p className={`rounded-full bg-white px-4 py-2 text-[11px] font-bold text-sage ${shadow}`}>
+            <p
+              className={`pointer-events-auto flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[11px] font-bold text-sage ${shadow}`}
+            >
               {message}
+              {message === error && (
+                <button type="button" onClick={reload} className="rounded-full bg-cream px-2.5 py-1 text-[10px] font-extrabold">
+                  Reintentar
+                </button>
+              )}
             </p>
           </div>
         )}
@@ -551,25 +565,27 @@ export function MapScreen({ restaurants, onNavigate, onOpen }: MapScreenProps) {
           {selected ? (
             <div className="pointer-events-auto">
               <RestaurantSheet
-                restaurant={selected}
-                userRestrictions={userRestrictions}
-                isFavorite={isFavorite(selected.id)}
-                onToggleFavorite={() => toggleFavorite(selected.id)}
-                onOpen={() => onOpen(selected.id)}
+                branch={selected}
+                userRestrictionIds={userRestrictionIds}
+                isFavorite={isFavorite(selected.establishmentId)}
+                onToggleFavorite={() => toggleFavorite(selected.establishmentId)}
+                onOpen={() => onOpen(selected.establishmentId, selected.establishmentSlug || null)}
                 onClose={() => setSelectedId(null)}
               />
             </div>
           ) : filtered.length === 0 ? (
             <div className={`pointer-events-auto mx-4 mb-4 rounded-[20px] bg-white px-4 py-3 text-[12px] font-bold text-sage ${shadow}`}>
-              No hay restaurantes que coincidan con tu búsqueda.
+              {loading || error
+                ? "Los restaurantes del mapa aparecerán aquí."
+                : "No hay restaurantes que coincidan con tu búsqueda."}
             </div>
           ) : (
             <div className="pointer-events-auto flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {filtered.map((restaurant) => (
+              {filtered.map((branch) => (
                 <ResultCard
-                  key={restaurant.id}
-                  restaurant={restaurant}
-                  onSelect={() => setSelectedId(restaurant.id)}
+                  key={branch.id}
+                  branch={branch}
+                  onSelect={() => setSelectedId(branch.id)}
                 />
               ))}
             </div>

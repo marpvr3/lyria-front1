@@ -1,48 +1,27 @@
-import { Check, Heart, MapPin } from "lucide-react";
+import { Heart, MapPin } from "lucide-react";
 
 import nutria from "@/assets/nutria.png";
 import { useFavorites } from "@/features/Favoritos/favorites.store";
-import { restaurantImage } from "@/features/restaurants/restaurantImage";
+import { RestaurantPhoto } from "@/features/restaurants/RestaurantPhoto";
 import { ValidatedBadge } from "@/features/restaurants/ValidatedBadge";
 
 import type { Restaurant } from "../domain/home.types";
 
-export interface MatchedRestaurant {
-  restaurant: Restaurant;
-  matched: string[];
-  wanted: number;
-}
-
 interface MatchedRestaurantListProps {
   title?: string;
   subtitle?: string;
-  items: MatchedRestaurant[];
+  items: Restaurant[];
+  /** `restrictionId` elegidos en Home: sus etiquetas se resaltan en cada tarjeta. */
+  selectedIds?: readonly string[];
   emptyText: string;
-  onOpen: (id: string) => void;
-}
-
-function MatchBadge({ matched, wanted }: { matched: number; wanted: number }) {
-  if (wanted === 0) return null;
-
-  if (matched >= wanted) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-leaf px-2 py-[3px] text-[9px] font-extrabold text-white">
-        <Check size={10} strokeWidth={3} /> Apto para ti
-      </span>
-    );
-  }
-
-  return (
-    <span className="inline-flex rounded-full bg-cream px-2 py-[3px] text-[9px] font-extrabold text-sage ring-1 ring-sage/15">
-      Cumple {matched} de {wanted}
-    </span>
-  );
+  onOpen: (restaurant: Restaurant) => void;
 }
 
 export function MatchedRestaurantList({
   title,
   subtitle,
   items,
+  selectedIds = [],
   emptyText,
   onOpen,
 }: MatchedRestaurantListProps) {
@@ -66,62 +45,72 @@ export function MatchedRestaurantList({
         </div>
       ) : (
         <ul className="space-y-3">
-          {items.map(({ restaurant, matched, wanted }) => {
+          {items.map((restaurant) => {
             const favorite = isFavorite(restaurant.id);
+            const tags = restaurant.restrictions ?? restaurant.diets.map((name) => ({ id: name, name }));
+            const cities = restaurant.cities?.length
+              ? restaurant.cities.join(", ")
+              : restaurant.neighborhood;
+            const branches =
+              restaurant.branchCount && restaurant.branchCount > 1
+                ? `${restaurant.branchCount} sedes`
+                : null;
 
             return (
               <li key={restaurant.id}>
                 <article className="relative flex gap-3 rounded-[22px] bg-white p-2.5 shadow-[0_7px_20px_rgba(57,64,50,0.06)] ring-1 ring-sage/15">
                   <button
                     type="button"
-                    onClick={() => onOpen(restaurant.id)}
+                    onClick={() => onOpen(restaurant)}
                     aria-label={`Abrir ${restaurant.name}`}
                     className="h-[92px] w-[92px] shrink-0 overflow-hidden rounded-[16px] bg-cream"
                   >
-                    <img
-                      src={restaurantImage(restaurant.id, restaurant.photo)}
-                      alt=""
+                    <RestaurantPhoto
+                      src={restaurant.photo}
                       className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
                     />
                   </button>
 
                   <div className="min-w-0 flex-1 py-0.5 pr-8">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <MatchBadge matched={matched.length} wanted={wanted} />
-                      <ValidatedBadge plan={restaurant.plan} />
-                    </span>
+                    <ValidatedBadge plan={restaurant.plan} />
 
-                    <h3 className="mt-1 truncate text-[14px] font-extrabold text-[#394032]">
+                    <h3 className="truncate text-[14px] font-extrabold text-[#394032]">
                       {restaurant.name}
                     </h3>
 
-                    <p className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-[#394032]/55">
-                      {restaurant.neighborhood && (
+                    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-[#394032]/55">
+                      {cities && (
                         <>
                           <MapPin size={10} className="shrink-0" />
-                          {restaurant.neighborhood} ·{" "}
+                          <span className="truncate">{cities}</span>
                         </>
                       )}
-                      {restaurant.isOpen ? (
-                        <span className="font-bold text-leaf">Abierto</span>
-                      ) : (
-                        <span className="font-bold text-sage">Cerrado</span>
+                      {branches && (
+                        <span className="shrink-0">
+                          {cities ? "· " : ""}
+                          {branches}
+                        </span>
+                      )}
+                      {restaurant.isOpen === true && (
+                        <span className="shrink-0 font-bold text-leaf">
+                          {cities || branches ? "· " : ""}Abierto
+                        </span>
                       )}
                     </p>
 
                     <ul className="mt-1.5 flex flex-wrap gap-1">
-                      {restaurant.diets.map((diet) => {
-                        const isMatch = matched.includes(diet);
+                      {tags.map((tag) => {
+                        const isMatch = selectedIds.includes(tag.id);
                         return (
                           <li
-                            key={diet}
+                            key={tag.id}
                             className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
                               isMatch
                                 ? "bg-leaf/15 text-sage"
                                 : "text-[#394032]/45 ring-1 ring-sage/15"
                             }`}
                           >
-                            {diet}
+                            {tag.name}
                           </li>
                         );
                       })}

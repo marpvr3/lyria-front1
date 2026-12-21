@@ -1,4 +1,4 @@
-import type { PromoSlide, Restaurant } from "../domain/home.types";
+import type { PromoSlide } from "../domain/home.types";
 
 import slider1 from "@/assets/restaurantes/restaurante-07.webp";
 import slider2 from "@/assets/restaurantes/restaurante-14.webp";
@@ -7,7 +7,6 @@ import slider4 from "@/assets/restaurantes/restaurante-13.webp";
 
 interface PromoCardProps {
   activePromo: PromoSlide;
-  heroPlace: Restaurant;
   promoSlides: PromoSlide[];
   activeSlide: number;
   onSlideChange: (index: number) => void;
