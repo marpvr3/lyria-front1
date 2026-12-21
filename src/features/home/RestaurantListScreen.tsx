@@ -1,92 +1,105 @@
-import { ChevronLeft, Sparkles } from "lucide-react";
-import { useMemo, useRef, useState, type MouseEvent } from "react";
+import { ChevronLeft, Search, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
-import { useUserRestrictions } from "@/features/Perfil/hooks/useUserRestrictions";
+import { useRestaurants } from "@/features/restaurants/hooks/useRestaurants";
 import { getRestrictionStyle } from "@/features/restaurants/restrictionStyle";
 import { AppShell } from "@/layouts/AppShell";
 
-import { FOR_YOU } from "./components/CategoryFilters";
 import { MatchedRestaurantList } from "./components/MatchedRestaurantList";
-import { categories } from "./data/home.mock";
-import type { Restaurant } from "./domain/home.types";
-import { matchRestaurants } from "./domain/matchRestaurants";
+import type { Restaurant, RestrictionFilter } from "./domain/home.types";
+import { filterRestaurants } from "./domain/filterRestaurants";
+import { recalledScroll, rememberScroll } from "./domain/listNavigation";
 
 interface RestaurantListScreenProps {
-  restaurants: Restaurant[];
-  initialFilter: string;
+  /** Cuenta a la que pertenece el estado del listado (la posición de scroll se recuerda por cuenta). */
+  ownerId: string;
+  /** Restricciones elegidas en Home; vacío significa listado general. */
+  selected: RestrictionFilter[];
+  query: string;
+  /** Cantidad de establecimientos cargados; el estado vive en `App` para sobrevivir al detalle. */
+  visible: number;
+  onQueryChange: (query: string) => void;
+  onLoadMore: () => void;
   onBack: () => void;
   onNavigate: (screen: string) => void;
-  onOpen: (id: string) => void;
+  onOpen: (restaurant: Restaurant) => void;
 }
 
 export function RestaurantListScreen({
-  restaurants,
-  initialFilter,
+  ownerId,
+  selected,
+  query,
+  visible,
+  onQueryChange,
+  onLoadMore,
   onBack,
   onNavigate,
   onOpen,
 }: RestaurantListScreenProps) {
-  const { restrictions } = useUserRestrictions();
-  const [filter, setFilter] = useState(initialFilter);
+  const { restaurants, loading, error, reload } = useRestaurants();
 
-  const sliderRef = useRef<HTMLDivElement | null>(null);
-  const dragRef = useRef({ active: false, startX: 0, startScroll: 0, distance: 0 });
-  const [isDragging, setIsDragging] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const moreRef = useRef<HTMLButtonElement | null>(null);
 
-  function handleMouseDown(event: MouseEvent<HTMLDivElement>) {
-    if (!sliderRef.current) return;
-    dragRef.current = {
-      active: true,
-      startX: event.pageX,
-      startScroll: sliderRef.current.scrollLeft,
-      distance: 0,
-    };
-    setIsDragging(true);
+  const selectedIds = useMemo(() => selected.map((item) => item.id), [selected]);
+
+  const filtered = useMemo(
+    () => filterRestaurants(restaurants, selectedIds, query),
+    [restaurants, selectedIds, query],
+  );
+
+  const shown = filtered.slice(0, visible);
+  const hasMore = filtered.length > visible;
+
+  function changeQuery(value: string) {
+    onQueryChange(value);
+    scrollRef.current?.scrollTo({ top: 0 });
   }
 
-  function handleMouseMove(event: MouseEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag.active || !sliderRef.current) return;
-    event.preventDefault();
-    const distance = event.pageX - drag.startX;
-    drag.distance = Math.max(drag.distance, Math.abs(distance));
-    sliderRef.current.scrollLeft = drag.startScroll - distance;
-  }
+  const restored = useRef(false);
+  const ready = !(loading && restaurants.length === 0) && !(error !== null && restaurants.length === 0);
 
-  function stopDragging() {
-    dragRef.current.active = false;
-    setIsDragging(false);
-  }
+  // Al volver del detalle se restaura la posición exacta, una vez que hay tarjetas para recorrer.
+  useLayoutEffect(() => {
+    if (restored.current || !ready || !scrollRef.current) return;
+    restored.current = true;
+    scrollRef.current.scrollTop = recalledScroll(ownerId);
+  }, [ready, ownerId]);
 
-  function handleFilter(option: string) {
-    if (dragRef.current.distance > 6) {
-      dragRef.current.distance = 0;
-      return;
-    }
-    setFilter(option);
-  }
+  // Al llegar al final del listado se muestran los siguientes; se vuelve a observar tras cada tanda.
+  useEffect(() => {
+    const target = moreRef.current;
+    if (!hasMore || !target) return;
 
-  const options = useMemo(() => {
-    const rest = categories.filter((category) => !restrictions.includes(category));
-    return [FOR_YOU, ...restrictions, ...rest];
-  }, [restrictions]);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          onLoadMore();
+        }
+      },
+      { root: scrollRef.current, rootMargin: "0px 0px 120px 0px" },
+    );
 
-  const wanted = filter === FOR_YOU ? restrictions : [filter];
-  const items = matchRestaurants(restaurants, wanted);
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMore, visible, onLoadMore]);
 
-  const title = filter === FOR_YOU ? "Tus restaurantes" : `Lugares ${filter}`;
+  const searching = query.trim() !== "";
+  const showLoading = loading && restaurants.length === 0;
+  const showError = error !== null && restaurants.length === 0;
 
-  const subtitle =
-    filter === FOR_YOU
-      ? restrictions.length > 0
-        ? `Según tus restricciones: ${restrictions.join(", ")}`
-        : "Todos los lugares disponibles"
-      : `${items.length} ${items.length === 1 ? "lugar" : "lugares"}`;
+  const emptyText = searching
+    ? `No encontramos lugares para “${query.trim()}”${
+        selected.length > 0 ? " con las restricciones elegidas" : ""
+      }.`
+    : selected.length > 0
+      ? "Ningún lugar tiene todas las restricciones elegidas. Prueba con menos restricciones."
+      : "Todavía no hay lugares para mostrar.";
 
   return (
     <AppShell activeTab="home" onNavigate={onNavigate}>
-      <main className="min-h-full bg-white text-[#394032]">
-        <header className="bg-sage px-5 pb-[58px] pt-7 text-white">
+      <main className="flex h-full flex-col bg-white text-[#394032]">
+        <header className="shrink-0 bg-sage px-5 pb-8 pt-7 text-white">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -96,61 +109,116 @@ export function RestaurantListScreen({
             >
               <ChevronLeft size={19} strokeWidth={2} />
             </button>
-            <div className="min-w-0">
-              <h1 className="truncate text-[22px] font-black leading-tight tracking-[-0.02em]">
-                {title}
-              </h1>
-              <p className="truncate text-[11px] font-semibold text-white/80">{subtitle}</p>
-            </div>
+            <h1 className="min-w-0 truncate text-[22px] font-black leading-tight tracking-[-0.02em]">
+              Tus restaurantes
+            </h1>
+          </div>
+
+          {selected.length > 0 && (
+            <ul aria-label="Restricciones elegidas" className="mt-3 flex flex-wrap gap-1.5">
+              {selected.map(({ id, label }) => {
+                const { Icon } = getRestrictionStyle(label);
+                return (
+                  <li
+                    key={id}
+                    className="flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[10.5px] font-extrabold text-sage"
+                  >
+                    <Icon className="h-3 w-3 text-leaf" strokeWidth={2} aria-hidden="true" />
+                    {label}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <div className="relative mt-4">
+            <Search
+              size={16}
+              strokeWidth={2.2}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sage/60"
+            />
+            <input
+              type="text"
+              value={query}
+              onChange={(event) => changeQuery(event.target.value)}
+              placeholder="Busca por nombre, descripción o ciudad"
+              aria-label="Buscar restaurantes por nombre, descripción o ciudad"
+              autoComplete="off"
+              enterKeyHint="search"
+              className="h-[44px] w-full rounded-full border-0 bg-white pl-11 pr-11 text-[12.5px] font-semibold text-[#394032] shadow-[0_7px_16px_rgba(57,64,50,0.12)] outline-none placeholder:text-[#7D846F]/80 focus-visible:ring-2 focus-visible:ring-leaf"
+            />
+            {query !== "" && (
+              <button
+                type="button"
+                onClick={() => changeQuery("")}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2 top-1/2 grid h-[30px] w-[30px] -translate-y-1/2 place-items-center rounded-full bg-cream text-sage transition hover:bg-sage/10"
+              >
+                <X size={14} strokeWidth={2.4} />
+              </button>
+            )}
           </div>
         </header>
 
-        <section className="-mt-[31px] min-h-[680px] rounded-t-[38px] bg-white px-5 pb-24 pt-5">
-          <div
-            ref={sliderRef}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={stopDragging}
-            onMouseLeave={stopDragging}
-            className={`-mx-5 mb-4 flex gap-2.5 overflow-x-auto px-5 pb-3 select-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden ${
-              isDragging ? "cursor-grabbing" : "cursor-grab"
-            }`}
-          >
-            {options.map((option) => {
-              const isSelected = option === filter;
-              const Icon = option === FOR_YOU ? Sparkles : getRestrictionStyle(option).Icon;
+        <div
+          ref={scrollRef}
+          onScroll={(event) => {
+            if (restored.current) rememberScroll(ownerId, event.currentTarget.scrollTop);
+          }}
+          className="relative -mt-4 min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-t-[30px] bg-white px-5 pb-8 pt-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {showLoading && (
+            <p role="status" className="py-10 text-center text-[13px] font-semibold text-[#7D846F]">
+              Cargando restaurantes…
+            </p>
+          )}
 
-              return (
+          {showError && (
+            <div role="alert" className="py-10 text-center">
+              <p className="text-[13px] font-semibold text-[#7D846F]">{error}</p>
+              <button
+                type="button"
+                onClick={reload}
+                className="mt-3 h-[40px] rounded-full bg-leaf px-6 text-[12px] font-extrabold text-white transition hover:scale-[1.02]"
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+
+          {!showLoading && !showError && (
+            <>
+              <p aria-live="polite" className="mb-3 text-[11px] font-bold text-[#7D846F]">
+                {filtered.length} {filtered.length === 1 ? "lugar" : "lugares"}
+              </p>
+
+              <MatchedRestaurantList
+                items={shown}
+                selectedIds={selectedIds}
+                emptyText={emptyText}
+                onOpen={onOpen}
+              />
+
+              {hasMore && (
                 <button
-                  key={option}
+                  ref={moreRef}
                   type="button"
-                  onClick={() => handleFilter(option)}
-                  className={`flex h-[39px] shrink-0 items-center gap-2 rounded-full border px-3.5 transition-all duration-200 ${
-                    isSelected
-                      ? "border-[#A3B153] bg-[#A3B153] text-white shadow-[0_6px_14px_rgba(163,177,83,0.20)]"
-                      : "border-[#EAE6DD] bg-white text-[#6C765D] hover:border-[#A3B153]/40"
-                  }`}
+                  onClick={onLoadMore}
+                  className="mt-4 h-[40px] w-full rounded-full bg-cream text-[12px] font-extrabold text-sage transition hover:bg-sage/10"
                 >
-                  <Icon
-                    className={`h-3.5 w-3.5 ${isSelected ? "text-white" : "text-[#A3B153]"}`}
-                    strokeWidth={1.9}
-                  />
-                  <span className="whitespace-nowrap text-[10px] font-bold">{option}</span>
+                  Mostrar más lugares
                 </button>
-              );
-            })}
-          </div>
+              )}
 
-          <MatchedRestaurantList
-            items={items}
-            emptyText={
-              filter === FOR_YOU
-                ? "Todavía no tenemos lugares para tu combinación. ¡Pronto vamos a sumar más!"
-                : `Todavía no tenemos lugares ${filter}.`
-            }
-            onOpen={onOpen}
-          />
-        </section>
+              {!hasMore && filtered.length > 0 && (
+                <p className="mt-5 text-center text-[11px] font-semibold text-[#7D846F]">
+                  Llegaste al final del listado.
+                </p>
+              )}
+            </>
+          )}
+        </div>
       </main>
     </AppShell>
   );

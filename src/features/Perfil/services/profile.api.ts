@@ -1,11 +1,13 @@
 
-import { loadSession, withAuth } from "@/core/auth/authSession";
+import { withAuth } from "@/core/auth/authSession";
 import {
-  HttpError,
   NetworkError,
   TimeoutError,
   apiClient,
+  isForbiddenError,
+  isUnauthorizedError,
   requestVoid,
+  HttpError,
 } from "@/core/http/apiClient";
 
 export interface UserProfile {
@@ -28,12 +30,11 @@ export interface UpdateProfileRequest {
   photoUrl: string | null;
 }
 
+/** `GET /api/v1/users/me/restrictions`: `name` es el nombre completo del usuario. */
 export interface UserRestriction {
-  userId: string;
+  name: string | null;
   restrictionId: string;
   restrictionName: string | null;
-  importanceLevel: string | null;
-  createdAtUtc: string;
 }
 
 export function getMyProfile(signal?: AbortSignal): Promise<UserProfile> {
@@ -50,32 +51,51 @@ export function updateProfile(
   );
 }
 
-export function getMyRestrictions(
-  userId: string,
-  signal?: AbortSignal,
-): Promise<UserRestriction[]> {
+/** Restricciones del usuario autenticado: la identidad sale del JWT, no se envía userId. */
+export function getMyRestrictions(signal?: AbortSignal): Promise<UserRestriction[]> {
   return apiClient.get<UserRestriction[]>(
-    `/api/v1/users/${encodeURIComponent(userId)}/restrictions`,
+    "/api/v1/users/me/restrictions",
     withAuth({ signal }),
   );
 }
 
-export async function logoutOnServer(): Promise<void> {
-  const refreshToken = loadSession()?.refreshToken;
-  if (!refreshToken) return;
-
-  await requestVoid(
-    "/api/v1/auth/logout",
-    withAuth({ method: "POST", json: { refreshToken } }),
-  ).catch(() => undefined);
+export interface RestrictionChip {
+  id: string;
+  label: string;
 }
 
+/**
+ * Convierte la respuesta en elementos visibles: `restrictionId` es la clave y
+ * `restrictionName` el texto. No se descarta ninguna restricción desconocida;
+ * solo se omiten duplicados de id y filas sin id ni nombre.
+ */
+export function toRestrictionChips(items: UserRestriction[] | null | undefined): RestrictionChip[] {
+  const seen = new Set<string>();
+  const chips: RestrictionChip[] = [];
+
+  for (const item of items ?? []) {
+    const label = item.restrictionName?.trim() ?? "";
+    const id = item.restrictionId?.trim() || label;
+    if (id === "" || seen.has(id)) continue;
+
+    seen.add(id);
+    chips.push({ id, label: label || "Restricción" });
+  }
+
+  return chips;
+}
+
+/** 401 del API o petición sin sesión: la persona debe volver a iniciar sesión. */
 export function isSessionExpired(cause: unknown): boolean {
-  return cause instanceof HttpError && cause.status === 401;
+  return isUnauthorizedError(cause);
 }
 
 export function getProfileErrorMessage(cause: unknown): string {
   if (isSessionExpired(cause)) return "Tu sesión venció. Inicia sesión de nuevo.";
+
+  if (isForbiddenError(cause)) {
+    return "No tienes permiso para realizar esta acción.";
+  }
 
   if (cause instanceof HttpError && cause.status === 400) {
     return "Revisa los datos ingresados.";

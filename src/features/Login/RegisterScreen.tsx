@@ -25,6 +25,12 @@ import {
 } from "./components/RestrictionsMultiSelect";
 
 import type { RegisterUserFormState } from "./domain/users.types";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  validateNewPassword,
+} from "@/core/validation/accountRules";
+
 import { useActiveRestrictions } from "./hooks/useActiveRestrictions";
 
 import {
@@ -33,7 +39,6 @@ import {
   registerUser,
 } from "./services/users.api";
 
-const MIN_PASSWORD_LENGTH = 6;
 const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
 
 const EMAIL_PATTERN =
@@ -105,12 +110,20 @@ function validateForm(
   if (!form.password) {
     errors.password =
       "Ingresa una contraseña.";
-  } else if (
-    form.password.length <
-    MIN_PASSWORD_LENGTH
-  ) {
-    errors.password =
-      `Debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`;
+  } else {
+    // Misma política que el backend (8–128 caracteres). Solo se crea la clave
+    // si hay error: el envío se bloquea cuando `errors` tiene alguna clave.
+    const passwordError =
+      validateNewPassword(
+        form.password,
+      );
+
+    if (
+      passwordError
+    ) {
+      errors.password =
+        passwordError;
+    }
   }
 
   if (
@@ -466,8 +479,9 @@ export function RegisterScreen({
   }
 
   const passwordHasMinimumLength =
-    form.password.length >=
-    MIN_PASSWORD_LENGTH;
+    validateNewPassword(
+      form.password,
+    ) === undefined;
 
   const passwordsMatch =
     Boolean(
@@ -958,11 +972,11 @@ export function RegisterScreen({
                           }
                         />
 
-                        Mínimo 6 caracteres, combina letras, números y símbolos.
+                        Entre {PASSWORD_MIN_LENGTH} y {PASSWORD_MAX_LENGTH} caracteres, combina letras, números y símbolos.
                       </span>
                     ) : (
                       <>
-                        Mínimo 6 caracteres, combina letras, números y símbolos.
+                        Entre {PASSWORD_MIN_LENGTH} y {PASSWORD_MAX_LENGTH} caracteres, combina letras, números y símbolos.
                       </>
                     )}
                   </p>

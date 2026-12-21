@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Headphones,
   Heart,
+  KeyRound,
   LogOut,
   Mail,
   MapPin,
@@ -18,6 +19,9 @@ import {
 
 import { useFavorites } from "@/features/Favoritos/favorites.store";
 import { AppShell } from "@/layouts/AppShell";
+
+import { ChangeEmailView } from "./components/ChangeEmailView";
+import { ChangePasswordView } from "./components/ChangePasswordView";
 
 import {
   getMyProfile,
@@ -34,6 +38,8 @@ interface ProfileScreenProps {
   onBack: () => void;
   onNavigate: (screen: string) => void;
   onLogout: () => void;
+  /** Cambio de contraseña o de correo confirmado: la sesión ya terminó; lleva al login con el aviso. */
+  onSecurityChanged: (notice: string) => void;
 }
 
 interface FormState {
@@ -280,7 +286,12 @@ function EditProfile({
   );
 }
 
-export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenProps) {
+export function ProfileScreen({
+  onBack,
+  onNavigate,
+  onLogout,
+  onSecurityChanged,
+}: ProfileScreenProps) {
   const { favoriteIds } = useFavorites();
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -289,6 +300,7 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [securityView, setSecurityView] = useState<"password" | "email" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -299,7 +311,7 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
       setProfile(me);
 
       try {
-        setRestrictions(await getMyRestrictions(me.userId, controller.signal));
+        setRestrictions(await getMyRestrictions(controller.signal));
       } catch {
         setRestrictions([]);
       }
@@ -324,6 +336,29 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
   }
 
   const fullName = [profile?.name, profile?.lastName].filter(Boolean).join(" ");
+
+  if (securityView === "password") {
+    return (
+      <AppShell activeTab="profile" onNavigate={onNavigate}>
+        <ChangePasswordView
+          onCancel={() => setSecurityView(null)}
+          onChanged={onSecurityChanged}
+        />
+      </AppShell>
+    );
+  }
+
+  if (securityView === "email" && profile) {
+    return (
+      <AppShell activeTab="profile" onNavigate={onNavigate}>
+        <ChangeEmailView
+          currentEmail={profile.email ?? ""}
+          onCancel={() => setSecurityView(null)}
+          onChanged={onSecurityChanged}
+        />
+      </AppShell>
+    );
+  }
 
   if (editing && profile) {
     return (
@@ -482,6 +517,19 @@ export function ProfileScreen({ onBack, onNavigate, onLogout }: ProfileScreenPro
                   label="Fecha de nacimiento"
                   value={formatBirthDate(profile.birthDate)}
                   onClick={() => setEditing(true)}
+                />
+              </Group>
+
+              <Group title="Seguridad">
+                <Row
+                  icon={KeyRound}
+                  label="Cambiar contraseña"
+                  onClick={() => setSecurityView("password")}
+                />
+                <Row
+                  icon={Mail}
+                  label="Cambiar correo electrónico"
+                  onClick={() => setSecurityView("email")}
                 />
               </Group>
 

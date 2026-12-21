@@ -7,6 +7,12 @@ export interface Profile {
   photo: string | null;
 }
 
+/** Restricción elegida en Home para filtrar el listado; `id` es el `restrictionId` del backend. */
+export interface RestrictionFilter {
+  id: string;
+  label: string;
+}
+
 export interface Restaurant {
   id: string;
   slug?: string;
@@ -15,6 +21,11 @@ export interface Restaurant {
   photo: string | null;
   rating: number | null;
   diets: string[];
+  /** Restricciones con id (listado real); `diets` conserva solo los nombres. */
+  restrictions?: { id: string; name: string }[];
+  /** Ciudades de las sedes (listado real). */
+  cities?: string[];
+  branchCount?: number;
   isOpen?: boolean;
   plan?: "basico" | "medio" | "premium";
   neighborhood?: string;
@@ -36,15 +47,13 @@ export interface PromoSlide {
 export interface HomeScreenProps {
   user: User | null;
   profile: Profile | null;
-  restaurants: Restaurant[];
-  restaurantsLoading?: boolean;
-  restaurantsError?: string | null;
-  onRetryRestaurants?: () => void;
-  onCategory?: (category: string) => void;
-  onOpen: (id: string) => void;
+  onOpen: (restaurant: Restaurant) => void;
   onMap: () => void;
   onFavorites?: () => void;
   onRecommend: () => void;
+  /** Restricciones marcadas en Home (viven en `App` para conservarse al volver del listado). */
+  selectedRestrictions?: RestrictionFilter[];
+  onSelectedRestrictionsChange?: (selected: RestrictionFilter[]) => void;
   onNavigate: (screen: string) => void;
   onLogout: () => void;
 }

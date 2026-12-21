@@ -4,7 +4,10 @@ import {
   useState,
 } from "react";
 
-import type { HomeScreenProps } from "./domain/home.types";
+import type {
+  HomeScreenProps,
+  RestrictionFilter,
+} from "./domain/home.types";
 
 import {
   notificationPool,
@@ -12,6 +15,7 @@ import {
 } from "./data/home.mock";
 
 import { useUserRestrictions } from "@/features/Perfil/hooks/useUserRestrictions";
+import { useRestaurants } from "@/features/restaurants/hooks/useRestaurants";
 import { AppShell } from "@/layouts/AppShell";
 
 import { HomeHeader } from "./components/HomeHeader";
@@ -21,17 +25,11 @@ import { PromoCard } from "./components/PromoCard";
 import { RecommendedGrid } from "./components/RecommendedGrid";
 import { NotificationsDrawer } from "./components/NotificationsDrawer";
 
-interface HomePromoProps {
-  bestSellers: HomeScreenProps["restaurants"];
-  restaurants: HomeScreenProps["restaurants"];
-  onAction: (action: string) => void;
-}
-
 function HomePromo({
-  bestSellers,
-  restaurants,
   onAction,
-}: HomePromoProps) {
+}: {
+  onAction: (action: string) => void;
+}) {
   const [
     activeSlide,
     setActiveSlide,
@@ -75,18 +73,7 @@ function HomePromo({
         promoSlides.length
     ];
 
-  const heroPlace =
-    bestSellers[
-      activeSlide %
-        Math.max(
-          bestSellers.length,
-          1,
-        )
-    ] ??
-    bestSellers[0] ??
-    restaurants[0];
-
-  if (!activePromo || !heroPlace) {
+  if (!activePromo) {
     return null;
   }
 
@@ -95,9 +82,6 @@ function HomePromo({
       <PromoCard
         activePromo={
           activePromo
-        }
-        heroPlace={
-          heroPlace
         }
         promoSlides={
           promoSlides
@@ -114,12 +98,17 @@ function HomePromo({
   );
 }
 
+/** Máximo de recomendados en el carrusel de Home. */
+const RECOMMENDED_LIMIT = 12;
+
 export function HomeScreen({
   user,
   profile,
-  restaurants,
   onOpen,
   onMap,
+  onRecommend,
+  selectedRestrictions = [],
+  onSelectedRestrictionsChange,
   onNavigate,
   onLogout,
 }: HomeScreenProps) {
@@ -128,49 +117,49 @@ export function HomeScreen({
     setNotificationsOpen,
   ] = useState(false);
 
-  const { restrictions } =
+  const { chips, status } =
     useUserRestrictions();
 
-  const [picked, setPicked] =
-    useState<string[] | null>(null);
+  const {
+    restaurants,
+    loading: restaurantsLoading,
+    error: restaurantsError,
+    reload: reloadRestaurants,
+  } = useRestaurants();
 
-  const active =
-    picked ?? restrictions;
-
-  function toggleRestriction(
-    name: string,
-  ) {
-    setPicked((current) => {
-      const base =
-        current ?? restrictions;
-      return base.includes(name)
-        ? base.filter(
-            (item) => item !== name,
-          )
-        : [...base, name];
-    });
+  // Selección temporal para filtrar el listado: no toca las restricciones guardadas del usuario.
+  function toggleRestriction(chip: RestrictionFilter) {
+    onSelectedRestrictionsChange?.(
+      selectedRestrictions.some((item) => item.id === chip.id)
+        ? selectedRestrictions.filter((item) => item.id !== chip.id)
+        : [...selectedRestrictions, { id: chip.id, label: chip.label }],
+    );
   }
 
-  const forYou =
+  // Las restricciones guardadas del usuario ordenan las recomendaciones (por id).
+  const recommended =
     useMemo(
       () =>
         matchRestaurants(
           restaurants,
-          active,
-        ).map(
-          (item) =>
-            item.restaurant,
-        ),
+          chips.map(
+            (chip) =>
+              chip.id,
+          ),
+        )
+          .map(
+            (item) =>
+              item.restaurant,
+          )
+          .slice(
+            0,
+            RECOMMENDED_LIMIT,
+          ),
       [
         restaurants,
-        active,
+        chips,
       ],
     );
-
-  const topForYou =
-    forYou.slice(0, 4);
-
-  const recommended = forYou;
 
   const notifications =
     useMemo(() => {
@@ -224,24 +213,54 @@ export function HomeScreen({
 
         <section className="-mt-7 rounded-t-[38px] bg-white px-5 pb-5 pt-5 shadow-[0_-10px_24px_rgba(57,64,50,0.08)]">
           <RestrictionGrid
-            selected={active}
-            order={restrictions}
-            onToggle={
-              toggleRestriction
-            }
+            items={chips}
+            status={status}
+            selectedIds={selectedRestrictions.map(
+              (item) => item.id,
+            )}
+            onToggle={toggleRestriction}
           />
 
+          <button
+            type="button"
+            onClick={onRecommend}
+            className="mt-3 flex h-[48px] w-full items-center justify-center rounded-full bg-leaf text-[13px] font-extrabold text-white shadow-[0_7px_16px_rgba(108,118,93,0.16)] transition duration-200 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage"
+          >
+            Ver restaurantes
+          </button>
+
           <HomePromo
-            bestSellers={
-              topForYou
-            }
-            restaurants={
-              restaurants
-            }
             onAction={
               onNavigate
             }
           />
+
+          {restaurantsLoading && (
+            <p
+              role="status"
+              className="mt-4 text-[13px] font-semibold text-[#7D846F]"
+            >
+              Cargando restaurantes…
+            </p>
+          )}
+
+          {restaurantsError && (
+            <div
+              role="alert"
+              className="mt-4 text-[13px] font-semibold text-[#7D846F]"
+            >
+              <p>{restaurantsError}</p>
+              <button
+                type="button"
+                onClick={
+                  reloadRestaurants
+                }
+                className="mt-2 h-[36px] rounded-full bg-cream px-5 text-[12px] font-extrabold text-sage"
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
 
           {recommended.length > 0 && (
             <div className="mt-4">
