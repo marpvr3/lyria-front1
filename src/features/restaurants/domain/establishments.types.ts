@@ -116,6 +116,50 @@ export interface EstablishmentDetail {
   branches: Branch[] | null;
 }
 
+/** `GET /api/v1/public/branches/map`: una sede con su establecimiento. */
+export interface MapBranchItem {
+  /** Identifica la marca en el mapa. */
+  branchId: string;
+  name: string | null;
+  establishment: {
+    id: string;
+    name: string | null;
+    slug: string | null;
+    logoUrl: string | null;
+    category: IdName | null;
+  };
+  location: BranchLocation | null;
+  address: BranchAddress | null;
+  /** Puede venir con `isPrimary: false` cuando es la primera imagen activa de respaldo. */
+  primaryImage: BranchImage | null;
+  restrictions: BranchRestriction[] | null;
+  availability: BranchAvailability | null;
+  /** Distancia aproximada en línea recta; solo si se envió `lat` y `lng`. */
+  distanceKm: number | null;
+}
+
+export type RestrictionMatch = "all" | "any";
+
+export interface MapBranchFilters {
+  search?: string;
+  categoryId?: string;
+  city?: string;
+  restrictionIds?: string[];
+  restrictionMatch?: RestrictionMatch;
+  complianceLevel?: number;
+  isCertified?: boolean;
+  openNow?: boolean;
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  minLat?: number;
+  minLng?: number;
+  maxLat?: number;
+  maxLng?: number;
+  page?: number;
+  pageSize?: number;
+}
+
 export interface PublicCatalogs {
   restrictions: IdName[] | null;
 }

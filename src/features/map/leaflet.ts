@@ -21,18 +21,38 @@ export interface LeafletCircleMarker extends LeafletLayer {
   setLatLng(position: LatLngTuple): LeafletCircleMarker;
 }
 
+export interface LeafletCircle extends LeafletLayer {
+  addTo(map: LeafletMap): LeafletCircle;
+  setLatLng(position: LatLngTuple): LeafletCircle;
+  setRadius(meters: number): LeafletCircle;
+}
+
 export interface LeafletTileLayer extends LeafletLayer {
   addTo(map: LeafletMap): LeafletTileLayer;
+}
+
+export interface LeafletBounds {
+  getSouth(): number;
+  getWest(): number;
+  getNorth(): number;
+  getEast(): number;
 }
 
 export interface LeafletMap {
   setView(center: LatLngTuple, zoom: number): LeafletMap;
   fitBounds(
     bounds: LatLngTuple[],
-    options?: { padding?: [number, number]; maxZoom?: number },
+    options?: {
+      paddingTopLeft?: [number, number];
+      paddingBottomRight?: [number, number];
+      maxZoom?: number;
+    },
   ): LeafletMap;
   flyTo(center: LatLngTuple, zoom?: number, options?: { duration?: number }): LeafletMap;
   getZoom(): number;
+  getBounds(): LeafletBounds;
+  on(event: "moveend", handler: () => void): LeafletMap;
+  off(event: "moveend", handler: () => void): LeafletMap;
   zoomIn(): LeafletMap;
   zoomOut(): LeafletMap;
   invalidateSize(): LeafletMap;
@@ -60,6 +80,17 @@ export interface LeafletStatic {
       fillOpacity?: number;
     },
   ): LeafletCircleMarker;
+  circle(
+    position: LatLngTuple,
+    options?: {
+      radius?: number;
+      color?: string;
+      weight?: number;
+      fillColor?: string;
+      fillOpacity?: number;
+      interactive?: boolean;
+    },
+  ): LeafletCircle;
   marker(position: LatLngTuple, options?: { icon?: LeafletIcon; title?: string }): LeafletMarker;
   divIcon(options: {
     html: string;

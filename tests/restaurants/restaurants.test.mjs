@@ -41,7 +41,6 @@ let filters;
 let view;
 let store;
 let match;
-let mapBranches;
 
 before(async () => {
   server = await createServer({
@@ -57,7 +56,6 @@ before(async () => {
   view = await server.ssrLoadModule("/src/features/restaurants/domain/establishmentView.ts");
   store = await server.ssrLoadModule("/src/features/restaurants/services/establishmentsStore.ts");
   match = await server.ssrLoadModule("/src/features/home/domain/matchRestaurants.ts");
-  mapBranches = await server.ssrLoadModule("/src/features/map/useMapBranches.ts");
 });
 
 after(async () => {
@@ -325,8 +323,15 @@ describe("vista del detalle", () => {
 });
 
 describe("listado compartido entre pantallas", () => {
+  // Con foto propia el listado no necesita pedir el detalle de cada establecimiento.
   const onePage = () =>
-    json(200, { items: [summary({ id: "s1" })], page: 1, pageSize: 100, totalItems: 1, totalPages: 1 });
+    json(200, {
+      items: [summary({ id: "s1", primaryImageUrl: "http://img/s1.jpg" })],
+      page: 1,
+      pageSize: 100,
+      totalItems: 1,
+      totalPages: 1,
+    });
 
   it("reutiliza la petición en curso y el resultado reciente", async () => {
     handler = async () => onePage();
@@ -340,6 +345,27 @@ describe("listado compartido entre pantallas", () => {
 
     await store.loadEstablishments({ force: true });
     assert.equal(calls.length, 2);
+  });
+
+  it("sin foto en el listado completa la imagen con una petición de detalle por establecimiento", async () => {
+    handler = async ({ path: requestPath }) =>
+      requestPath.endsWith("/cafe")
+        ? json(200, {
+            id: "e1",
+            name: "Café",
+            slug: "cafe",
+            description: null,
+            website: null,
+            instagram: null,
+            logoUrl: "http://img/logo.png",
+            branches: [],
+          })
+        : json(200, { items: [summary()], page: 1, pageSize: 100, totalItems: 1, totalPages: 1 });
+
+    const items = await store.loadEstablishments({ force: true });
+
+    assert.equal(calls.length, 2);
+    assert.equal(items[0].primaryImageUrl, "http://img/logo.png");
   });
 
   it("propaga el fallo sin datos alternativos y permite reintentar", async () => {
@@ -364,39 +390,6 @@ describe("recomendados y mapa con datos reales", () => {
     assert.deepEqual(result.map((item) => item.restaurant.id), ["b", "a"]);
     assert.equal(match.matchRestaurants(list, ["Vegano"]).length, 0);
     assert.equal(match.matchRestaurants(list, []).length, 3);
-  });
-
-  it("las sedes sin coordenadas no se ubican y conservan los ids reales", () => {
-    const branch = (id, location) => ({
-      id,
-      name: null,
-      address: null,
-      location,
-      contact: null,
-      restrictions: [
-        { id: "id-tacc", name: "Sin TACC", description: null, complianceLevel: 3, complianceLevelName: null, isCertified: false, observation: null },
-      ],
-      images: [],
-      availability: { isOpen: false, status: "NoSchedule", statusName: "Horario no disponible", opensAtLocal: null, closesAtLocal: null },
-    });
-
-    const result = mapBranches.toMapBranches({
-      id: "e1",
-      name: "Café",
-      slug: "cafe",
-      description: null,
-      website: null,
-      instagram: null,
-      logoUrl: null,
-      branches: [branch("b1", { latitude: -34.6, longitude: -58.4 }), branch("b2", null)],
-    });
-
-    assert.deepEqual(result[0].position, [-34.6, -58.4]);
-    assert.equal(result[1].position, null);
-    assert.equal(result[0].establishmentId, "e1");
-    assert.equal(result[0].establishmentSlug, "cafe");
-    assert.equal(result[0].restrictions[0].level, "Bajo solicitud");
-    assert.equal(result[0].imageUrl, null);
   });
 });
 
