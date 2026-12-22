@@ -2,19 +2,23 @@ import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
-  ChevronRight,
   Heart,
   LocateFixed,
+  Maximize2,
+  Minus,
   Navigation,
-  Phone,
+  Plus,
   Search,
+  ShieldCheck,
   UserRound,
   X,
 } from "lucide-react";
 
 import { useFavorites } from "@/features/Favoritos/favorites.store";
+import type { RestrictionFilter } from "@/features/home/domain/home.types";
 import { useUserRestrictions } from "@/features/Perfil/hooks/useUserRestrictions";
-import { availabilityView, phoneHref } from "@/features/restaurants/domain/establishmentView";
+import { availabilityView } from "@/features/restaurants/domain/establishmentView";
+import type { RestrictionMatch } from "@/features/restaurants/domain/establishments.types";
 import { RestaurantPhoto } from "@/features/restaurants/RestaurantPhoto";
 import { getRestrictionStyle } from "@/features/restaurants/restrictionStyle";
 import { AppShell } from "@/layouts/AppShell";
@@ -22,38 +26,45 @@ import { AppShell } from "@/layouts/AppShell";
 import {
   loadLeaflet,
   type LatLngTuple,
+  type LeafletCircle,
   type LeafletCircleMarker,
   type LeafletMap,
   type LeafletMarker,
   type LeafletStatic,
 } from "./leaflet";
-import { useMapBranches, type MapBranch } from "./useMapBranches";
+import {
+  directionsTo,
+  distanceLabel,
+  MAX_RESTRICTION_IDS,
+  useMapBranches,
+  type MapBounds,
+  type MapBranch,
+  type MapQuery,
+} from "./useMapBranches";
+import { locationFailureMessage, useUserLocation } from "./useUserLocation";
 
 interface MapScreenProps {
   onNavigate: (screen: string) => void;
-  /** Abre el detalle real del establecimiento de la sede (por slug). */
+  /** Abre el detalle real del establecimiento de la sede (por id y slug). */
   onOpen: (id: string, slug: string | null) => void;
+  /** Restricciones marcadas en Home; viven en `App` para conservarse al navegar. */
+  selectedRestrictions: RestrictionFilter[];
+  onSelectedRestrictionsChange: (selected: RestrictionFilter[]) => void;
 }
 
-function directionsTo(branch: MapBranch): string | null {
-  const destination = branch.position
-    ? branch.position.join(",")
-    : branch.address
-      ? encodeURIComponent(branch.address)
-      : null;
-  return destination ? `https://www.google.com/maps/dir/?api=1&destination=${destination}` : null;
-}
-
-/** Nombre del local y, si la sede tiene uno propio, el de la sede. */
-function branchTitle(branch: MapBranch): string {
-  return branch.branchName === branch.establishmentName
-    ? branch.establishmentName
-    : `${branch.establishmentName} · ${branch.branchName}`;
+/** Nombre de la sede cuando no repite el del establecimiento. */
+function branchSubtitle(branch: MapBranch): string | null {
+  const same =
+    branch.branchName.toLocaleLowerCase("es") === branch.establishmentName.toLocaleLowerCase("es");
+  return same ? null : branch.branchName;
 }
 
 const DEFAULT_CENTER: LatLngTuple = [-34.6037, -58.4116];
 const DEFAULT_ZOOM = 12;
 const FOCUS_ZOOM = 15;
+const USER_ZOOM = 13;
+const RADIUS_OPTIONS = [1, 3, 5, 10] as const;
+const DEFAULT_RADIUS_KM = 5;
 
 const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
@@ -112,14 +123,9 @@ function ColorDot({ restriction }: { restriction: string }) {
   );
 }
 
-function ResultCard({
-  branch,
-  onSelect,
-}: {
-  branch: MapBranch;
-  onSelect: () => void;
-}) {
+function ResultCard({ branch, onSelect }: { branch: MapBranch; onSelect: () => void }) {
   const status = availabilityView(branch.availability);
+  const distance = distanceLabel(branch.distanceKm);
 
   return (
     <button
@@ -132,19 +138,18 @@ function ResultCard({
       </span>
       <span className="min-w-0 flex-1 pr-1">
         <span className="block truncate text-[13px] font-extrabold text-[#394032]">
-          {branchTitle(branch)}
+          {branch.establishmentName}
         </span>
-        {(branch.neighborhood || branch.address) && (
-          <span className="mt-0.5 block truncate text-[10px] text-[#394032]/55">
-            {branch.neighborhood || branch.address}
-          </span>
-        )}
+        <span className="mt-0.5 block truncate text-[10px] text-[#394032]/55">
+          {branchSubtitle(branch) ?? branch.address}
+        </span>
         <span
           className={`mt-0.5 block truncate text-[10px] font-bold ${
             status.open ? "text-leaf" : "text-sage"
           }`}
         >
           {status.text}
+          {distance ? ` · ≈ ${distance}` : ""}
         </span>
         <span className="mt-1 flex gap-1">
           {branch.restrictions.slice(0, 4).map((restriction) => (
@@ -156,190 +161,258 @@ function ResultCard({
   );
 }
 
-function RestaurantSheet({
+function BranchSheet({
   branch,
-  userRestrictionIds,
   isFavorite,
   onToggleFavorite,
   onOpen,
   onClose,
 }: {
   branch: MapBranch;
-  userRestrictionIds: string[];
   isFavorite: boolean;
   onToggleFavorite: () => void;
   onOpen: () => void;
   onClose: () => void;
 }) {
   const status = availabilityView(branch.availability);
-  const matching = branch.restrictions.filter((restriction) => userRestrictionIds.includes(restriction.id));
   const directions = directionsTo(branch);
-  const phone = phoneHref(branch.phone);
+  const distance = distanceLabel(branch.distanceKm);
+  const subtitle = branchSubtitle(branch);
 
-  const actionClass =
-    "flex flex-col items-center gap-1 text-[10px] font-bold text-sage transition hover:opacity-80";
-  const circleClass = "grid h-11 w-11 place-items-center rounded-full";
-  const disabledClass = "pointer-events-none opacity-40";
+  const circleButton =
+    "grid h-8 w-8 shrink-0 place-items-center rounded-full transition hover:opacity-80";
 
   return (
-    <article className="rounded-t-[28px] bg-white px-5 pb-5 pt-2.5 shadow-[0_-8px_28px_rgba(57,64,50,0.16)]">
+    <article className="max-h-[420px] overflow-y-auto rounded-t-[28px] bg-white px-5 pb-5 pt-2.5 shadow-[0_-8px_28px_rgba(57,64,50,0.16)]">
       <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#394032]/15" />
 
       <div className="flex items-start gap-3">
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-label={`Ver detalle de ${branch.establishmentName}`}
-          className="block h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[16px]"
-        >
+        <span className="block h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[16px]">
           <RestaurantPhoto src={branch.imageUrl} iconSize={28} />
-        </button>
+        </span>
 
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[18px] font-black leading-tight tracking-[-0.02em] text-[#394032]">
-            {branchTitle(branch)}
+          <h2 className="text-[17px] font-black leading-tight tracking-[-0.02em] text-[#394032]">
+            {branch.establishmentName}
           </h2>
+          {subtitle && <p className="mt-0.5 text-[12px] font-bold text-sage">{subtitle}</p>}
           {branch.address && (
-            <p className="mt-0.5 line-clamp-2 text-[11px] text-[#394032]/60">{branch.address}</p>
+            <p className="mt-0.5 text-[11px] text-[#394032]/60">{branch.address}</p>
           )}
           <p className={`mt-0.5 text-[11px] font-bold ${status.open ? "text-leaf" : "text-sage"}`}>
             {status.text}
             {status.hours ? ` · ${status.hours}` : ""}
           </p>
+          {distance && (
+            <p className="mt-0.5 text-[11px] font-semibold text-[#394032]/60">
+              A ≈ {distance} · distancia aproximada en línea recta
+            </p>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Cerrar"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-cream text-[#394032]/70 hover:bg-sage/15"
-        >
-          <X size={15} />
-        </button>
+        <div className="flex shrink-0 flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            className={`${circleButton} bg-cream text-[#394032]/70`}
+          >
+            <X size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleFavorite}
+            aria-pressed={isFavorite}
+            aria-label={isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}
+            className={`${circleButton} ${isFavorite ? "bg-rose text-white" : "bg-cream text-sage"}`}
+          >
+            <Heart size={15} fill={isFavorite ? "currentColor" : "none"} />
+          </button>
+        </div>
       </div>
 
-      {userRestrictionIds.length > 0 && matching.length > 0 && (
-        <p className="mt-3 rounded-[12px] bg-cream px-3 py-2 text-[11px] font-bold text-sage">
-          Esta sede registra {matching.length} de tus {userRestrictionIds.length} restricciones
-        </p>
+      {branch.restrictions.length > 0 && (
+        <>
+          <ul className="mt-3 flex flex-wrap gap-1.5">
+            {branch.restrictions.map((restriction) => (
+              <li
+                key={restriction.id}
+                className="flex items-center gap-1.5 rounded-full bg-cream px-2.5 py-1 text-[10px] font-semibold text-[#394032]/75"
+              >
+                <ColorDot restriction={restriction.name} />
+                {restriction.name}
+                {restriction.level && <span className="text-[#394032]/45">· {restriction.level}</span>}
+                {restriction.certified && (
+                  <span className="flex items-center gap-0.5 font-extrabold text-sage">
+                    <ShieldCheck size={11} strokeWidth={2.4} aria-hidden />
+                    Certificado
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[10px] leading-snug text-[#394032]/50">
+            Información declarada por la sede. Confirma siempre con el restaurante antes de consumir.
+          </p>
+        </>
       )}
 
-      <ul className="mt-3 flex flex-wrap gap-1.5">
-        {branch.restrictions.map((restriction) => (
-          <li
-            key={restriction.id}
-            className="flex items-center gap-1.5 rounded-full bg-cream px-2.5 py-1 text-[10px] font-semibold text-[#394032]/75"
-          >
-            <ColorDot restriction={restriction.name} />
-            {restriction.name}
-            {restriction.level && <span className="text-[#394032]/40">· {restriction.level}</span>}
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-4 grid grid-cols-4 gap-2">
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="h-11 rounded-full bg-leaf text-[12px] font-extrabold text-white shadow-[0_6px_14px_rgba(163,177,83,0.30)] transition hover:opacity-90"
+        >
+          Ver restaurante
+        </button>
         <a
           href={directions ?? undefined}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           aria-disabled={!directions}
-          className={`${actionClass} ${directions ? "" : disabledClass}`}
+          className={`flex h-11 items-center justify-center gap-1.5 rounded-full bg-cream text-[12px] font-extrabold text-sage transition hover:opacity-80 ${
+            directions ? "" : "pointer-events-none opacity-40"
+          }`}
         >
-          <span className={`${circleClass} bg-leaf text-white shadow-[0_6px_14px_rgba(163,177,83,0.30)]`}>
-            <Navigation size={18} />
-          </span>
+          <Navigation size={15} />
           Cómo llegar
         </a>
-        <a
-          href={phone ?? undefined}
-          aria-disabled={!phone}
-          className={`${actionClass} ${phone ? "" : disabledClass}`}
-        >
-          <span className={`${circleClass} bg-cream`}>
-            <Phone size={18} />
-          </span>
-          Llamar
-        </a>
-        <button type="button" onClick={onToggleFavorite} aria-pressed={isFavorite} className={actionClass}>
-          <span className={`${circleClass} ${isFavorite ? "bg-rose text-white" : "bg-cream"}`}>
-            <Heart size={18} fill={isFavorite ? "currentColor" : "none"} />
-          </span>
-          {isFavorite ? "Guardado" : "Guardar"}
-        </button>
-        <button type="button" onClick={onOpen} className={actionClass}>
-          <span className={`${circleClass} bg-cream`}>
-            <ChevronRight size={20} />
-          </span>
-          Ver más
-        </button>
       </div>
     </article>
   );
 }
 
-export function MapScreen({ onNavigate, onOpen }: MapScreenProps) {
+const floatingButton = `pointer-events-auto grid h-11 w-11 place-items-center rounded-full bg-white text-sage ${shadow} transition hover:bg-cream`;
+
+export function MapScreen({
+  onNavigate,
+  onOpen,
+  selectedRestrictions,
+  onSelectedRestrictionsChange,
+}: MapScreenProps) {
   const { isFavorite, toggleFavorite } = useFavorites();
   const { chips: userChips } = useUserRestrictions();
-  const { branches, loading, error, reload } = useMapBranches();
-  const userRestrictionIds = useMemo(() => userChips.map((chip) => chip.id), [userChips]);
-  const userRestrictions = useMemo(() => userChips.map((chip) => chip.label), [userChips]);
+  const location = useUserLocation();
 
   const [search, setSearch] = useState("");
-  const [activeChip, setActiveChip] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [restrictionMatch, setRestrictionMatch] = useState<RestrictionMatch>("all");
+  const [radiusKm, setRadiusKm] = useState<number>(DEFAULT_RADIUS_KM);
+  const [bounds, setBounds] = useState<MapBounds | null>(null);
+  const [selected, setSelected] = useState<MapBranch | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [fitNonce, setFitNonce] = useState(0);
+
+  const user = location.state.status === "granted" ? location.state.point : null;
+
+  const selectedIds = useMemo(
+    () => selectedRestrictions.map((restriction) => restriction.id),
+    [selectedRestrictions],
+  );
+
+  const query = useMemo<MapQuery>(
+    () => ({ search, restrictionIds: selectedIds, restrictionMatch, user, radiusKm, bounds }),
+    [search, selectedIds, restrictionMatch, user, radiusKm, bounds],
+  );
+
+  const { data, loading, error, reload } = useMapBranches(query);
+  const items = useMemo(() => data?.items ?? [], [data]);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const leafletRef = useRef<LeafletStatic | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
-  const markersRef = useRef(new Map<string, LeafletMarker>());
+  const markersRef = useRef(new Map<string, { marker: LeafletMarker; restriction: string }>());
   const userDotRef = useRef<LeafletCircleMarker | null>(null);
+  const userCircleRef = useRef<LeafletCircle | null>(null);
+  const itemsByIdRef = useRef(new Map<string, MapBranch>());
+  /** `true` mientras la vista espera ajustarse a los resultados: los movimientos del mapa no fijan el área. */
+  const awaitingFitRef = useRef(true);
+  const fittedRef = useRef<unknown>(null);
 
+  // Chips: restricciones reales del usuario más las marcadas en Home que no estén en su perfil.
   const chips = useMemo(() => {
-    const all = new Set<string>();
-    branches.forEach((branch) => branch.restrictions.forEach((item) => all.add(item.name)));
-    const mine = userRestrictions.filter((name) => all.has(name));
-    const rest = [...all].filter((name) => !mine.includes(name)).sort((a, b) => a.localeCompare(b, "es"));
-    return [...mine, ...rest];
-  }, [branches, userRestrictions]);
+    const list: RestrictionFilter[] = userChips.map((chip) => ({ id: chip.id, label: chip.label }));
+    for (const restriction of selectedRestrictions) {
+      if (!list.some((chip) => chip.id === restriction.id)) list.push(restriction);
+    }
+    return list;
+  }, [userChips, selectedRestrictions]);
 
-  const filtered = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase("es");
-    return branches.filter((branch) => {
-      const matchesChip =
-        activeChip === null || branch.restrictions.some((item) => item.name === activeChip);
-      const matchesSearch =
-        term === "" ||
-        `${branch.establishmentName} ${branch.branchName} ${branch.neighborhood} ${branch.address}`
-          .toLocaleLowerCase("es")
-          .includes(term);
-      return matchesChip && matchesSearch;
-    });
-  }, [branches, activeChip, search]);
+  const userIds = useMemo(() => userChips.map((chip) => chip.id), [userChips]);
 
-  // Solo se dibujan sedes con coordenadas reales; nunca se estima una ubicación.
-  const located = useMemo(() => filtered.filter((branch) => branch.position), [filtered]);
-  const selected = filtered.find((branch) => branch.id === selectedId) ?? null;
+  /** Restricción que da color a la marca: primero las filtradas, luego las del usuario. */
+  function pinRestriction(branch: MapBranch): string {
+    const byId = (ids: string[]) =>
+      branch.restrictions.find((restriction) => ids.includes(restriction.id))?.name;
+    return byId(selectedIds) ?? byId(userIds) ?? branch.restrictions[0]?.name ?? "";
+  }
 
-  const pinRestriction = useMemo(() => {
-    const byId = new Map<string, string>();
-    located.forEach((branch) => {
-      const names = branch.restrictions.map((item) => item.name);
-      const chosen =
-        (activeChip && names.includes(activeChip) ? activeChip : undefined) ??
-        names.find((name) => userRestrictions.includes(name)) ??
-        names[0] ??
-        "";
-      byId.set(branch.id, chosen);
-    });
-    return byId;
-  }, [located, activeChip, userRestrictions]);
+  /** Cambiar búsqueda o filtros conserva posición y zoom: solo se descarta la sede abierta. */
+  function clearSelection() {
+    setSelected(null);
+  }
+
+  /** Solo por pedido explícito (ver todas, centrar en mi ubicación, radio): la vista se reajusta a los resultados. */
+  function resetArea() {
+    awaitingFitRef.current = true;
+    setBounds(null);
+    setSelected(null);
+  }
 
   function showNotice(text: string) {
     setNotice(text);
-    window.setTimeout(() => setNotice(null), 3000);
+    window.setTimeout(() => setNotice(null), 3500);
+  }
+
+  function toggleRestriction(chip: RestrictionFilter) {
+    const active = selectedIds.includes(chip.id);
+
+    if (!active && selectedIds.length >= MAX_RESTRICTION_IDS) {
+      showNotice(`Puedes combinar hasta ${MAX_RESTRICTION_IDS} restricciones.`);
+      return;
+    }
+
+    onSelectedRestrictionsChange(
+      active
+        ? selectedRestrictions.filter((restriction) => restriction.id !== chip.id)
+        : [...selectedRestrictions, chip],
+    );
+    clearSelection();
+  }
+
+  function showAll() {
+    fittedRef.current = null;
+    resetArea();
+    setFitNonce((value) => value + 1);
+  }
+
+  function returnToRestaurants() {
+    location.clear();
+    setPanelOpen(false);
+    showAll();
+  }
+
+  function clearFilters() {
+    setSearch("");
+    onSelectedRestrictionsChange([]);
+    clearSelection();
+  }
+
+  function changeRadius(value: number) {
+    setRadiusKm(value);
+    resetArea();
+  }
+
+  function startLocating() {
+    location.request(resetArea);
+  }
+
+  function stopLocating() {
+    location.clear();
+    setPanelOpen(false);
+    clearSelection();
   }
 
   useEffect(() => {
@@ -358,6 +431,18 @@ export function MapScreen({ onNavigate, onOpen }: MapScreenProps) {
 
         L.tileLayer(TILE_URL, { maxZoom: 19 }).addTo(map);
 
+        // El área visible solo se consulta cuando ya se ajustó la vista a los resultados.
+        map.on("moveend", () => {
+          if (awaitingFitRef.current) return;
+          const view = map.getBounds();
+          setBounds({
+            minLat: view.getSouth(),
+            minLng: view.getWest(),
+            maxLat: view.getNorth(),
+            maxLng: view.getEast(),
+          });
+        });
+
         mapRef.current = map;
         setMapReady(true);
       })
@@ -367,91 +452,184 @@ export function MapScreen({ onNavigate, onOpen }: MapScreenProps) {
 
     return () => {
       cancelled = true;
-      markers.forEach((marker) => marker.remove());
+      markers.forEach(({ marker }) => marker.remove());
       markers.clear();
       userDotRef.current = null;
+      userCircleRef.current = null;
       mapRef.current?.remove();
       mapRef.current = null;
     };
   }, []);
 
+  // Ajusta la vista a los resultados de una consulta sin área: primera carga o pedido explícito.
   useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+
+    if (error && bounds === null) {
+      awaitingFitRef.current = false;
+      return;
+    }
+
+    if (!data || data.query.bounds !== null || fittedRef.current === data) return;
+    fittedRef.current = data;
+    awaitingFitRef.current = false;
+
+    const points = data.items.flatMap((branch) => (branch.position ? [branch.position] : []));
+    if (points.length > 0 && data.query.user) {
+      points.push([data.query.user.lat, data.query.user.lng]);
+    }
+
+    if (points.length > 1) {
+      map.fitBounds(points, {
+        paddingTopLeft: [40, 150],
+        paddingBottomRight: [40, 190],
+        maxZoom: FOCUS_ZOOM,
+      });
+    } else if (points[0]) {
+      map.setView(points[0], FOCUS_ZOOM);
+    } else if (data.query.user) {
+      // Sin sedes cerca: se muestra dónde está la persona para que entienda el estado vacío.
+      map.flyTo([data.query.user.lat, data.query.user.lng], USER_ZOOM, { duration: 0.6 });
+    }
+  }, [data, error, bounds, mapReady, fitNonce]);
+
+  // Marcas: una por sede, sincronizadas por branchId sin reconstruirlas todas.
+  const markerItems = useMemo(() => {
+    const list = items.filter((branch) => branch.position);
+    return selected?.position && !list.some((branch) => branch.id === selected.id)
+      ? [...list, selected]
+      : list;
+  }, [items, selected]);
+
+  useEffect(() => {
+    itemsByIdRef.current = new Map(markerItems.map((branch) => [branch.id, branch]));
+
     const L = leafletRef.current;
     const map = mapRef.current;
     if (!mapReady || !L || !map) return;
 
     const markers = markersRef.current;
-    markers.forEach((marker) => marker.remove());
-    markers.clear();
+    const wanted = new Set(markerItems.map((branch) => branch.id));
 
-    located.forEach((branch) => {
-      if (!branch.position) return;
-      const marker = L.marker(branch.position, {
-        icon: pinIcon(L, false, pinRestriction.get(branch.id) ?? ""),
-        title: branchTitle(branch),
-      })
-        .addTo(map)
-        .on("click", () => setSelectedId(branch.id));
-      markers.set(branch.id, marker);
+    markers.forEach(({ marker }, id) => {
+      if (wanted.has(id)) return;
+      marker.remove();
+      markers.delete(id);
     });
 
-    const points = located.flatMap((branch) => (branch.position ? [branch.position] : []));
-    if (points.length > 1) map.fitBounds(points, { padding: [50, 50], maxZoom: FOCUS_ZOOM });
-    else if (points.length === 1 && points[0]) map.setView(points[0], FOCUS_ZOOM);
-  }, [located, pinRestriction, mapReady]);
+    markerItems.forEach((branch) => {
+      if (!branch.position) return;
+      const restriction = pinRestriction(branch);
+      const existing = markers.get(branch.id);
+
+      if (existing) {
+        if (existing.restriction !== restriction) {
+          existing.marker.setIcon(pinIcon(L, branch.id === selected?.id, restriction));
+          existing.restriction = restriction;
+        }
+        return;
+      }
+
+      const marker = L.marker(branch.position, {
+        icon: pinIcon(L, false, restriction),
+        title: `${branch.establishmentName} · ${branch.branchName}`,
+      })
+        .addTo(map)
+        .on("click", () => {
+          const clicked = itemsByIdRef.current.get(branch.id);
+          if (clicked) setSelected(clicked);
+        });
+      markers.set(branch.id, { marker, restriction });
+    });
+    // `pinRestriction` depende solo de los ids ya listados en las dependencias.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markerItems, selectedIds, userIds, mapReady]);
 
   useEffect(() => {
     const L = leafletRef.current;
     const map = mapRef.current;
     if (!mapReady || !L || !map) return;
 
-    markersRef.current.forEach((marker, id) => {
-      const isSelected = id === selectedId;
-      marker.setIcon(pinIcon(L, isSelected, pinRestriction.get(id) ?? ""));
+    markersRef.current.forEach(({ marker, restriction }, id) => {
+      const isSelected = id === selected?.id;
+      marker.setIcon(pinIcon(L, isSelected, restriction));
       marker.setZIndexOffset(isSelected ? 1000 : 0);
     });
+  }, [selected, markerItems, mapReady]);
 
-    if (selected?.position) {
-      map.flyTo(selected.position, Math.max(map.getZoom(), FOCUS_ZOOM), { duration: 0.6 });
+  function selectBranch(branch: MapBranch) {
+    setSelected(branch);
+    const map = mapRef.current;
+    if (map && branch.position) {
+      map.flyTo(branch.position, Math.max(map.getZoom(), FOCUS_ZOOM), { duration: 0.6 });
     }
-  }, [selected, selectedId, located, pinRestriction, mapReady]);
+  }
 
-  function locateMe() {
+  // Punto y radio de la ubicación del usuario (solo en pantalla, nunca guardados).
+  useEffect(() => {
     const L = leafletRef.current;
     const map = mapRef.current;
-    if (!L || !map) return;
+    if (!mapReady || !L || !map) return;
 
-    if (!("geolocation" in navigator)) {
-      showNotice("Tu navegador no permite obtener la ubicación.");
+    if (!user) {
+      userDotRef.current?.remove();
+      userCircleRef.current?.remove();
+      userDotRef.current = null;
+      userCircleRef.current = null;
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        const position: LatLngTuple = [coords.latitude, coords.longitude];
-        if (userDotRef.current) {
-          userDotRef.current.setLatLng(position);
-        } else {
-          userDotRef.current = L.circleMarker(position, {
-            radius: 8,
-            color: "#ffffff",
-            weight: 3,
-            fillColor: "#6C765D",
-            fillOpacity: 1,
-          }).addTo(map);
-        }
-        map.flyTo(position, FOCUS_ZOOM, { duration: 0.8 });
-      },
-      () => showNotice("No pudimos obtener tu ubicación."),
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
-  }
+    const position: LatLngTuple = [user.lat, user.lng];
 
-  const message =
+    if (userCircleRef.current) {
+      userCircleRef.current.setLatLng(position).setRadius(radiusKm * 1000);
+    } else {
+      userCircleRef.current = L.circle(position, {
+        radius: radiusKm * 1000,
+        color: "#6C765D",
+        weight: 1,
+        fillColor: "#A3B153",
+        fillOpacity: 0.1,
+        interactive: false,
+      }).addTo(map);
+    }
+
+    if (userDotRef.current) {
+      userDotRef.current.setLatLng(position);
+    } else {
+      userDotRef.current = L.circleMarker(position, {
+        radius: 8,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#6C765D",
+        fillOpacity: 1,
+      }).addTo(map);
+    }
+  }, [user, radiusKm, mapReady]);
+
+  const emptyReason =
+    !loading && !error && data && items.length === 0
+      ? user
+        ? "location"
+        : data.query.bounds
+          ? "area"
+          : "filters"
+      : null;
+
+  const hasFilters = search.trim() !== "" || selectedIds.length > 0;
+  const showEmpty = emptyReason !== null && !selected;
+
+  const pill =
     mapError ??
     notice ??
     error ??
-    (loading ? "Cargando restaurantes…" : !mapReady ? "Cargando mapa…" : null);
+    (data?.truncated
+      ? `Mostrando ${items.length} de ${data.totalItems} sedes. Acerca el mapa para ver el resto.`
+      : null) ??
+    (loading ? (mapReady ? "Buscando restaurantes…" : "Cargando mapa…") : null);
+
+  const state = location.state;
 
   return (
     <AppShell activeTab="map" onNavigate={onNavigate}>
@@ -473,15 +651,19 @@ export function MapScreen({ onNavigate, onOpen }: MapScreenProps) {
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
-                setSelectedId(null);
+                clearSelection();
               }}
-              placeholder="Buscar restaurante o barrio"
+              aria-label="Buscar restaurante"
+              placeholder="Buscar restaurante o sede"
               className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-[#394032] outline-none placeholder:font-medium placeholder:text-[#394032]/40 [&::-webkit-search-cancel-button]:hidden"
             />
             {search && (
               <button
                 type="button"
-                onClick={() => setSearch("")}
+                onClick={() => {
+                  setSearch("");
+                  clearSelection();
+                }}
                 aria-label="Borrar búsqueda"
                 className="grid h-8 w-8 place-items-center rounded-full text-[#394032]/50 hover:bg-cream"
               >
@@ -498,46 +680,82 @@ export function MapScreen({ onNavigate, onOpen }: MapScreenProps) {
             </button>
           </div>
 
-          <div className="pointer-events-auto mt-2.5 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {chips.map((name) => {
-              const active = name === activeChip;
-              const { color, Icon } = getRestrictionStyle(name);
-              const iconColor = color === CREAM ? "#6C765D" : color;
+          {chips.length > 0 && (
+            <div className="pointer-events-auto mt-2.5 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {chips.map((chip) => {
+                const active = selectedIds.includes(chip.id);
+                const { color, Icon } = getRestrictionStyle(chip.label);
+                const iconColor = color === CREAM ? "#6C765D" : color;
 
-              return (
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleRestriction(chip)}
+                    className={`flex h-[39px] shrink-0 items-center gap-2 rounded-full border px-3.5 shadow-[0_4px_12px_rgba(57,64,50,0.12)] transition-all duration-200 ${
+                      active
+                        ? "border-[#A3B153] bg-[#A3B153] text-white"
+                        : "border-[#EAE6DD] bg-white text-[#6C765D] hover:border-[#A3B153]/40"
+                    }`}
+                  >
+                    <Icon
+                      className="h-3.5 w-3.5"
+                      strokeWidth={1.9}
+                      style={{ color: active ? "#FFFFFF" : iconColor }}
+                    />
+                    <span className="whitespace-nowrap text-[10px] font-bold">{chip.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {selectedIds.length > 1 && (
+            <div
+              role="group"
+              aria-label="Cómo combinar las restricciones"
+              className={`pointer-events-auto mx-4 flex w-fit items-center gap-1 rounded-full bg-white p-1 text-[10px] font-bold ${shadow}`}
+            >
+              <span className="pl-2 pr-1 text-[#394032]/55">Sedes que cumplan</span>
+              {(
+                [
+                  ["all", "todas"],
+                  ["any", "alguna"],
+                ] as const
+              ).map(([value, label]) => (
                 <button
-                  key={name}
+                  key={value}
                   type="button"
+                  aria-pressed={restrictionMatch === value}
                   onClick={() => {
-                    setActiveChip(active ? null : name);
-                    setSelectedId(null);
+                    setRestrictionMatch(value);
+                    clearSelection();
                   }}
-                  className={`flex h-[39px] shrink-0 items-center gap-2 rounded-full border px-3.5 shadow-[0_4px_12px_rgba(57,64,50,0.12)] transition-all duration-200 ${
-                    active
-                      ? "border-[#A3B153] bg-[#A3B153] text-white"
-                      : "border-[#EAE6DD] bg-white text-[#6C765D] hover:border-[#A3B153]/40"
+                  className={`h-6 rounded-full px-2.5 transition ${
+                    restrictionMatch === value ? "bg-sage text-white" : "text-sage hover:bg-cream"
                   }`}
                 >
-                  <Icon
-                    className="h-3.5 w-3.5"
-                    strokeWidth={1.9}
-                    style={{ color: active ? "#FFFFFF" : iconColor }}
-                  />
-                  <span className="whitespace-nowrap text-[10px] font-bold">{name}</span>
+                  {label}
                 </button>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {message && (
-          <div className="pointer-events-none absolute inset-x-0 top-[120px] z-[600] flex justify-center px-6">
+        {pill && (
+          <div className="pointer-events-none absolute inset-x-0 top-[168px] z-[600] flex justify-center px-6">
             <p
-              className={`pointer-events-auto flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[11px] font-bold text-sage ${shadow}`}
+              role={error ? "alert" : "status"}
+              className={`pointer-events-auto flex max-w-full items-center gap-2 rounded-full bg-white px-4 py-2 text-[11px] font-bold text-sage ${shadow}`}
             >
-              {message}
-              {message === error && (
-                <button type="button" onClick={reload} className="rounded-full bg-cream px-2.5 py-1 text-[10px] font-extrabold">
+              <span className="min-w-0">{pill}</span>
+              {pill === error && (
+                <button
+                  type="button"
+                  onClick={reload}
+                  className="shrink-0 rounded-full bg-cream px-2.5 py-1 text-[10px] font-extrabold"
+                >
                   Reintentar
                 </button>
               )}
@@ -546,50 +764,193 @@ export function MapScreen({ onNavigate, onOpen }: MapScreenProps) {
         )}
 
         <div className="pointer-events-none absolute inset-x-0 bottom-[70px] z-[600]">
-          {!selected && (
-            <div className="mb-2.5 flex items-end justify-between px-4">
-              <span className="rounded-full bg-white/80 px-2 py-0.5 text-[8px] text-[#394032]/50">
-                © OpenStreetMap
-              </span>
+          {panelOpen && (
+            <div
+              className={`pointer-events-auto mx-4 mb-2.5 rounded-[20px] bg-white px-4 py-3 text-[12px] text-[#394032] ${shadow}`}
+            >
+              {state.status === "granted" ? (
+                <>
+                  <p className="font-bold">Sedes cercanas a tu ubicación</p>
+                  <div role="group" aria-label="Radio de búsqueda" className="mt-2 flex flex-wrap gap-1.5">
+                    {RADIUS_OPTIONS.map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={radiusKm === option}
+                        onClick={() => changeRadius(option)}
+                        className={`h-8 rounded-full px-3 text-[11px] font-bold transition ${
+                          radiusKm === option ? "bg-sage text-white" : "bg-cream text-sage hover:opacity-80"
+                        }`}
+                      >
+                        {option} km
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={stopLocating}
+                    className="mt-2.5 text-[11px] font-extrabold text-sage underline underline-offset-2"
+                  >
+                    Dejar de usar mi ubicación
+                  </button>
+                </>
+              ) : state.status === "asking" ? (
+                <p role="status" className="font-bold text-sage">
+                  Obteniendo tu ubicación…
+                </p>
+              ) : state.status === "error" ? (
+                <>
+                  <p role="alert" className="font-semibold">
+                    {locationFailureMessage(state.failure)}
+                  </p>
+                  <div className="mt-2.5 flex gap-2">
+                    {state.failure !== "unsupported" && (
+                      <button
+                        type="button"
+                        onClick={startLocating}
+                        className="h-8 rounded-full bg-sage px-4 text-[11px] font-extrabold text-white"
+                      >
+                        Reintentar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        location.clear();
+                        setPanelOpen(false);
+                      }}
+                      className="h-8 rounded-full bg-cream px-4 text-[11px] font-extrabold text-sage"
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="font-bold">¿Usar tu ubicación?</p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#394032]/65">
+                    Se usa solo para mostrar las sedes más cercanas y su distancia aproximada. No la guardamos en
+                    tu dispositivo ni en tu cuenta.
+                  </p>
+                  <div className="mt-2.5 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={startLocating}
+                      className="h-8 rounded-full bg-sage px-4 text-[11px] font-extrabold text-white"
+                    >
+                      Permitir
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPanelOpen(false)}
+                      className="h-8 rounded-full bg-cream px-4 text-[11px] font-extrabold text-sage"
+                    >
+                      Ahora no
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          <div className="mb-2.5 flex items-end justify-between px-4">
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pointer-events-auto rounded-full bg-white/80 px-2 py-0.5 text-[8px] text-[#394032]/60"
+            >
+              © OpenStreetMap contributors
+            </a>
+            <div className="flex flex-col gap-2">
               <button
                 type="button"
-                onClick={locateMe}
+                onClick={() => mapRef.current?.zoomIn()}
+                aria-label="Acercar"
+                className={floatingButton}
+              >
+                <Plus size={19} />
+              </button>
+              <button
+                type="button"
+                onClick={() => mapRef.current?.zoomOut()}
+                aria-label="Alejar"
+                className={floatingButton}
+              >
+                <Minus size={19} />
+              </button>
+              <button
+                type="button"
+                onClick={showAll}
+                aria-label="Ver todas las sedes"
+                title="Ver todas las sedes"
+                className={floatingButton}
+              >
+                <Maximize2 size={17} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanelOpen((open) => !open)}
                 aria-label="Mi ubicación"
-                className={`pointer-events-auto grid h-11 w-11 place-items-center rounded-full bg-white text-sage ${shadow} hover:bg-cream`}
+                aria-expanded={panelOpen}
+                className={`${floatingButton} ${user ? "!bg-sage !text-white" : ""}`}
               >
                 <LocateFixed size={19} />
               </button>
             </div>
-          )}
+          </div>
 
           {selected ? (
             <div className="pointer-events-auto">
-              <RestaurantSheet
+              <BranchSheet
                 branch={selected}
-                userRestrictionIds={userRestrictionIds}
                 isFavorite={isFavorite(selected.establishmentId)}
                 onToggleFavorite={() => toggleFavorite(selected.establishmentId)}
-                onOpen={() => onOpen(selected.establishmentId, selected.establishmentSlug || null)}
-                onClose={() => setSelectedId(null)}
+                onOpen={() => onOpen(selected.establishmentId, selected.establishmentSlug)}
+                onClose={() => setSelected(null)}
               />
             </div>
-          ) : filtered.length === 0 ? (
-            <div className={`pointer-events-auto mx-4 mb-4 rounded-[20px] bg-white px-4 py-3 text-[12px] font-bold text-sage ${shadow}`}>
-              {loading || error
-                ? "Los restaurantes del mapa aparecerán aquí."
-                : "No hay restaurantes que coincidan con tu búsqueda."}
+          ) : showEmpty ? (
+            <div
+              className={`pointer-events-auto mx-4 mb-4 rounded-[20px] bg-white px-4 py-3 text-[12px] font-bold text-sage ${shadow}`}
+            >
+              <p>
+                {emptyReason === "location"
+                  ? `No hay restaurantes a menos de ${radiusKm} km de tu ubicación.`
+                  : emptyReason === "area"
+                    ? hasFilters
+                    ? "No hay restaurantes en esta zona con tu búsqueda o filtros."
+                    : "No hay restaurantes en esta zona del mapa."
+                    : "Ningún restaurante coincide con tu búsqueda o filtros."}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {emptyReason !== "filters" && (
+                  <button
+                    type="button"
+                    onClick={emptyReason === "location" ? returnToRestaurants : showAll}
+                    className="h-8 rounded-full bg-sage px-4 text-[11px] font-extrabold text-white"
+                  >
+                    Volver al área de restaurantes
+                  </button>
+                )}
+                {emptyReason !== "location" && hasFilters && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="h-8 rounded-full bg-cream px-4 text-[11px] font-extrabold text-sage"
+                  >
+                    Quitar filtros
+                  </button>
+                )}
+              </div>
             </div>
-          ) : (
+          ) : items.length > 0 ? (
             <div className="pointer-events-auto flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {filtered.map((branch) => (
-                <ResultCard
-                  key={branch.id}
-                  branch={branch}
-                  onSelect={() => setSelectedId(branch.id)}
-                />
+              {items.map((branch) => (
+                <ResultCard key={branch.id} branch={branch} onSelect={() => selectBranch(branch)} />
               ))}
             </div>
-          )}
+          ) : null}
         </div>
       </main>
     </AppShell>

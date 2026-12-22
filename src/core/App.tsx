@@ -730,6 +730,21 @@ function App() {
   if (screen === "map") {
     return (
       <MapScreen
+        selectedRestrictions={
+          listNav.selected
+        }
+        onSelectedRestrictionsChange={(
+          selected,
+        ) =>
+          updateListNav(
+            (state) =>
+              withSelected(
+                state,
+                selected,
+              ),
+            true,
+          )
+        }
         onOpen={
           openRestaurant
         }
