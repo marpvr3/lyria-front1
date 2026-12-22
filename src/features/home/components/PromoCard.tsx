@@ -71,11 +71,6 @@ export function PromoCard({
             {activePromo.title}
           </strong>
 
-          {action && (
-            <span className="mt-2 rounded-full bg-white px-2.5 py-1 text-[10px] font-extrabold text-sage">
-              Ver más
-            </span>
-          )}
         </div>
 
         <div className="h-full overflow-hidden rounded-l-[10px] rounded-r-[22px]">

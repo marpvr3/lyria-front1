@@ -107,7 +107,6 @@ export function HomeScreen({
   onOpen,
   onMap,
   onRecommend,
-  selectedRestrictions = [],
   onSelectedRestrictionsChange,
   onNavigate,
   onLogout,
@@ -127,13 +126,9 @@ export function HomeScreen({
     reload: reloadRestaurants,
   } = useRestaurants();
 
-  // Selección temporal para filtrar el listado: no toca las restricciones guardadas del usuario.
-  function toggleRestriction(chip: RestrictionFilter) {
-    onSelectedRestrictionsChange?.(
-      selectedRestrictions.some((item) => item.id === chip.id)
-        ? selectedRestrictions.filter((item) => item.id !== chip.id)
-        : [...selectedRestrictions, { id: chip.id, label: chip.label }],
-    );
+  function openRestriction(chip: RestrictionFilter) {
+    onSelectedRestrictionsChange?.([{ id: chip.id, label: chip.label }]);
+    onRecommend?.();
   }
 
   // Las restricciones guardadas del usuario ordenan las recomendaciones (por id).
@@ -215,19 +210,12 @@ export function HomeScreen({
           <RestrictionGrid
             items={chips}
             status={status}
-            selectedIds={selectedRestrictions.map(
-              (item) => item.id,
-            )}
-            onToggle={toggleRestriction}
+            onOpen={openRestriction}
+            onSeeAll={() => {
+              onSelectedRestrictionsChange?.([]);
+              onRecommend?.();
+            }}
           />
-
-          <button
-            type="button"
-            onClick={onRecommend}
-            className="mt-3 flex h-[48px] w-full items-center justify-center rounded-full bg-leaf text-[13px] font-extrabold text-white shadow-[0_7px_16px_rgba(108,118,93,0.16)] transition duration-200 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage"
-          >
-            Ver restaurantes
-          </button>
 
           <HomePromo
             onAction={
