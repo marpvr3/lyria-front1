@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "JellyCream";
+  src: url("../../assets/fonts/JellyCream-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "Montserrat", sans-serif;
+  --font-brand: "JellyCream", "Montserrat", sans-serif;
+
+  --color-sage: #6c765d;
+  --color-leaf: #a3b153;
+  --color-rose: #ebb5b2;
+  --color-cream: #fbf6e3;
+  --color-white: #ffffff;
+}
+/* El autocompletado del navegador no debe pintar su fondo sobre los campos crema redondeados. */
+.bg-cream input:-webkit-autofill,
+.bg-cream input:-webkit-autofill:hover,
+.bg-cream input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-sage);
+  box-shadow: 0 0 0 1000px var(--color-cream) inset;
+  caret-color: var(--color-sage);
+  transition: background-color 9999s ease-out 0s;
+}
