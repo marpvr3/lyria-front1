@@ -1,5 +1,25 @@
 import type { EstablishmentSummary } from "../domain/establishments.types";
-import { listAllEstablishments } from "./establishments.api";
+import { galleryUrls } from "../domain/establishmentView";
+import { getEstablishmentBySlug, listAllEstablishments } from "./establishments.api";
+
+async function withPhotos(items: EstablishmentSummary[]): Promise<EstablishmentSummary[]> {
+  const missing = items.filter((item) => !item.primaryImageUrl && item.slug);
+  if (missing.length === 0) return items;
+
+  const results = await Promise.allSettled(
+    missing.map((item) => getEstablishmentBySlug(item.slug ?? "")),
+  );
+  const photos = new Map<string, string>();
+  results.forEach((result, index) => {
+    if (result.status !== "fulfilled") return;
+    const url = galleryUrls(result.value)[0];
+    if (url) photos.set(missing[index].id, url);
+  });
+
+  return items.map((item) =>
+    photos.has(item.id) ? { ...item, primaryImageUrl: photos.get(item.id) ?? null } : item,
+  );
+}
 
 /** Mientras el listado sea más reciente que esto, las pantallas lo reutilizan sin volver a pedirlo. */
 const FRESH_MS = 60_000;
@@ -21,6 +41,7 @@ export function loadEstablishments({ force = false } = {}): Promise<Establishmen
   if (inflight) return inflight;
 
   inflight = listAllEstablishments()
+    .then(withPhotos)
     .then((items) => {
       cache = { items, at: Date.now() };
       return items;
